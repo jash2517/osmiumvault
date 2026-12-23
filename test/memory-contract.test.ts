@@ -25,3 +25,10 @@ test("Preserve the five supported memory types", () => {
   }
   assert.equal(memory.safeParse({ ...note, type: "unknown" }).success, false);
 });
+
+test("Keep project assignment independent of collection identity", () => {
+  const item = memory.parse({ ...note, projectId: other });
+  assert.equal(item.collectionId, id);
+  assert.equal(item.projectId, other);
+  assert.deepEqual(changes.parse({ projectId: null }), { projectId: null });
+});
