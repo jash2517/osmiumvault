@@ -14,3 +14,9 @@ test("Terminate cyclic ChatGPT parent chains without repeating turns", () => {
   const mapping = { current: node("Once", "current") };
   assert.deepEqual(vendorTranscripts("chatgpt", [{ mapping, current_node: "current" }]), ["user: Once"]);
 });
+
+test("Skip hidden messages and system roles in ChatGPT exports", () => {
+  const hidden = { ...node("Hidden", "system").message, metadata: { is_visually_hidden_from_conversation: true } };
+  const mapping = { start: node("Visible"), system: node("Internal", "start", "system"), end: { message: hidden, parent: "system" } };
+  assert.deepEqual(vendorTranscripts("chatgpt", [{ mapping, current_node: "end" }]), ["user: Visible"]);
+});
