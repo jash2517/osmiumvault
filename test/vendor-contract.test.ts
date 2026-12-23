@@ -25,3 +25,9 @@ test("Prefer Claude message text over duplicate content blocks", () => {
   const message = { sender: "human", text: "Primary", content: [{ type: "text", text: "Fallback" }] };
   assert.deepEqual(vendorTranscripts("claude", [{ chat_messages: [message] }]), ["human: Primary"]);
 });
+
+test("Extract text blocks without importing Claude tool output", () => {
+  const content = [{ type: "tool_result", text: "Skip" }, { type: "text", text: "Keep" }];
+  const item = { chat_messages: [{ sender: "assistant", content }] };
+  assert.deepEqual(vendorTranscripts("claude", { conversations: [item] }), ["assistant: Keep"]);
+});
