@@ -60,3 +60,10 @@ test("Reject exports with missing parent collections", () => {
   assert.equal(transfer.safeParse({ version: 1, collections: [], memories: [entry] }).success, false);
   assert.equal(transfer.safeParse({ version: 1, collections: [{ id, name: "Lab" }], memories: [entry] }).success, true);
 });
+
+test("Reject repeated source IDs during vault transfer", () => {
+  const parent = { id, name: "Lab" };
+  const entry = { id: other, collectionId: id, content: "First" };
+  assert.equal(transfer.safeParse({ version: 1, collections: [parent, parent], memories: [] }).success, false);
+  assert.equal(transfer.safeParse({ version: 1, collections: [parent], memories: [entry, entry] }).success, false);
+});
