@@ -54,3 +54,9 @@ test("Exclude the exact staleness cutoff from overdue results", () => {
   const report = hygiene([{ ...first, updatedAt: new Date(cutoff) }, { ...second, updatedAt: new Date(cutoff - 1) }], 1, now);
   assert.deepEqual(report.stale.map(item => item.memoryId), [other]);
 });
+
+test("Reject exports with missing parent collections", () => {
+  const entry = { id: other, content: first.content, collectionId: id };
+  assert.equal(transfer.safeParse({ version: 1, collections: [], memories: [entry] }).success, false);
+  assert.equal(transfer.safeParse({ version: 1, collections: [{ id, name: "Lab" }], memories: [entry] }).success, true);
+});
