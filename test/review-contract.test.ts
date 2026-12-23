@@ -31,3 +31,9 @@ test("Keep disconnected memories visible without spurious edges", () => {
   assert.equal(result.nodes.length, 2);
   assert.deepEqual(result.links, []);
 });
+
+test("Recognize formatting-only duplicates without conflict warnings", () => {
+  const report = hygiene([first, { ...second, content: " USE   rust " }], 30, now);
+  assert.deepEqual(report.duplicates, [{ memoryIds: [id, other] }]);
+  assert.deepEqual(report.possibleConflicts, []);
+});
