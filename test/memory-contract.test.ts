@@ -38,3 +38,9 @@ test("Validate importance as a whole number from zero to five", () => {
     assert.equal(changes.safeParse({ importance }).success, importance === 0 || importance === 5);
   }
 });
+
+test("Distinguish explicit unpinning from an empty patch", () => {
+  assert.deepEqual(changes.parse({ pinned: false }), { pinned: false });
+  assert.equal(changes.safeParse({}).success, false);
+  assert.equal(changes.safeParse({ ownerId: other }).success, false);
+});
