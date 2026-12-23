@@ -1,0 +1,15 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { graph, hygiene, transfer } from "../src/review.js";
+const id = "11111111-1111-4111-8111-111111111111";
+const other = "22222222-2222-4222-8222-222222222222";
+const now = Date.UTC(2026, 0, 1);
+const first = { id, title: "Language", content: "Use Rust", tags: ["Lab"], collectionId: id, updatedAt: new Date(now) };
+const second = { ...first, id: other };
+
+test("Keep private memory bodies out of graph node metadata", () => {
+  const { nodes } = graph([first]);
+  assert.equal(nodes.length, 1);
+  assert.equal("content" in nodes[0], false);
+  assert.equal(nodes[0].title, first.title);
+});
