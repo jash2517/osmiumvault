@@ -8,3 +8,7 @@ const note = { collectionId: id, content: "  Remember the decision  " };
 test("Normalize memory content and default missing tags", () => {
   assert.deepEqual(memory.parse(note), { collectionId: id, content: "Remember the decision", tags: [] });
 });
+
+test("Reject whitespace-only memory bodies even with titles", () => {
+  assert.equal(memory.safeParse({ ...note, title: "Draft", content: "   " }).success, false);
+});
