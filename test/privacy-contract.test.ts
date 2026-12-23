@@ -33,3 +33,9 @@ test("Prevent database connection credentials in captured text", () => {
   }
   assert.doesNotThrow(() => guard(["postgresql://db.invalid/test"]));
 });
+
+test("Handle mixed case and separators in secret assignments", () => {
+  for (const label of ["Password", "API-key", "client_secret", "Access Token"]) {
+    expectBlocked(label + " = " + "x".repeat(12));
+  }
+});
