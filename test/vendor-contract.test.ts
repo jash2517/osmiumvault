@@ -9,3 +9,8 @@ test("Follow only the selected ChatGPT branch in conversation order", () => {
   const mapping = { start: node("Question"), old: node("Old", "start"), end: node("Answer", "start", "assistant") };
   assert.deepEqual(vendorTranscripts("chatgpt", [{ mapping, current_node: "end" }]), ["user: Question\n\nassistant: Answer"]);
 });
+
+test("Terminate cyclic ChatGPT parent chains without repeating turns", () => {
+  const mapping = { current: node("Once", "current") };
+  assert.deepEqual(vendorTranscripts("chatgpt", [{ mapping, current_node: "current" }]), ["user: Once"]);
+});
