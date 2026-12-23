@@ -54,3 +54,8 @@ test("Keep long imported transcripts intact across capture chunks", () => {
   assert.deepEqual(parts.map(part => part.length), [24000, 24000, 6]);
   assert.equal(parts.join(""), "user: " + title);
 });
+
+test("Screen imported conversations before splitting sensitive fields", () => {
+  const title = "x".repeat(23988) + " password=" + "z".repeat(16);
+  assert.throws(() => vendorTranscripts("gemini", [{ title }]), /sensitive data/);
+});
