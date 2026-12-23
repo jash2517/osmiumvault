@@ -58,3 +58,8 @@ test("Bound tag count and individual tag length", () => {
   assert.equal(changes.safeParse({ tags: [...tags, "extra"] }).success, false);
   assert.equal(changes.safeParse({ tags: ["x".repeat(49)] }).success, false);
 });
+
+test("Trim collection names and reject blank names", () => {
+  assert.deepEqual(collection.parse({ name: " Lab " }), { name: "Lab", description: "" });
+  assert.equal(collection.safeParse({ name: "  " }).success, false);
+});
