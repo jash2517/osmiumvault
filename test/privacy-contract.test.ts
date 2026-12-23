@@ -17,3 +17,8 @@ test("Screen project-scoped OpenAI credentials in notes", () => {
 test("Recognize classic and fine-grained GitHub token markers", () => {
   for (const prefix of ["ghp_", "github_pat_"]) expectBlocked(prefix + "x".repeat(24));
 });
+
+test("Block cloud access identifiers in pasted configuration", () => {
+  expectBlocked("AKIA" + "Z".repeat(16));
+  expectBlocked("AIza" + "x".repeat(35));
+});
