@@ -25,3 +25,9 @@ test("Count shared entities alongside tags when weighting graph links", () => {
   assert.equal(links[0].weight, 2);
   assert.deepEqual(links[0].entities, entities);
 });
+
+test("Keep disconnected memories visible without spurious edges", () => {
+  const result = graph([first, { ...second, tags: [] }]);
+  assert.equal(result.nodes.length, 2);
+  assert.deepEqual(result.links, []);
+});
