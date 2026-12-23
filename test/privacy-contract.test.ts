@@ -22,3 +22,7 @@ test("Block cloud access identifiers in pasted configuration", () => {
   expectBlocked("AKIA" + "Z".repeat(16));
   expectBlocked("AIza" + "x".repeat(35));
 });
+
+test("Filter private key headers before persistence", () => {
+  for (const type of ["RSA ", "EC ", ""]) expectBlocked("-----BEGIN " + type + "PRIVATE KEY-----");
+});
