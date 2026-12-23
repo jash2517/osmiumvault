@@ -51,3 +51,10 @@ test("Require time zones for expiry and allow clearing expiry", () => {
   assert.equal(changes.safeParse({ expiresAt: expiresAt.slice(0, 19) }).success, false);
   assert.equal(changes.parse({ expiresAt: null }).expiresAt, null);
 });
+
+test("Bound tag count and individual tag length", () => {
+  const tags = Array.from({ length: 20 }, (_, i) => "tag" + i);
+  assert.deepEqual(memory.parse({ ...note, tags }).tags, tags);
+  assert.equal(changes.safeParse({ tags: [...tags, "extra"] }).success, false);
+  assert.equal(changes.safeParse({ tags: ["x".repeat(49)] }).success, false);
+});
