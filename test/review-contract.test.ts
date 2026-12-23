@@ -18,3 +18,10 @@ test("Collapse equivalent tags into one graph edge", () => {
   const { links } = graph([{ ...first, tags: ["Lab", " lab "] }, { ...second, tags: ["LAB"] }]);
   assert.deepEqual(links, [{ source: id, target: other, tags: ["lab"], entities: [], weight: 1 }]);
 });
+
+test("Count shared entities alongside tags when weighting graph links", () => {
+  const entities = ["postgres"];
+  const { links } = graph([{ ...first, entities }, { ...second, entities }]);
+  assert.equal(links[0].weight, 2);
+  assert.deepEqual(links[0].entities, entities);
+});
