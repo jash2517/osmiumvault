@@ -37,3 +37,8 @@ test("Recognize formatting-only duplicates without conflict warnings", () => {
   assert.deepEqual(report.duplicates, [{ memoryIds: [id, other] }]);
   assert.deepEqual(report.possibleConflicts, []);
 });
+
+test("Isolate duplicate detection by collection", () => {
+  const report = hygiene([first, { ...second, collectionId: other }], 30, now);
+  assert.deepEqual(report.duplicates, []);
+});
