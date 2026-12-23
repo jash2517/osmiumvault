@@ -9,3 +9,7 @@ function expectBlocked(value: string) {
 test("Reject pasted OsmiumVault keys without echoing them", () => {
   expectBlocked("ovk_" + "a".repeat(43));
 });
+
+test("Screen project-scoped OpenAI credentials in notes", () => {
+  expectBlocked("sk-proj-" + "x".repeat(24));
+});
