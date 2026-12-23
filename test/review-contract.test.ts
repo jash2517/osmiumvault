@@ -13,3 +13,8 @@ test("Keep private memory bodies out of graph node metadata", () => {
   assert.equal("content" in nodes[0], false);
   assert.equal(nodes[0].title, first.title);
 });
+
+test("Collapse equivalent tags into one graph edge", () => {
+  const { links } = graph([{ ...first, tags: ["Lab", " lab "] }, { ...second, tags: ["LAB"] }]);
+  assert.deepEqual(links, [{ source: id, target: other, tags: ["lab"], entities: [], weight: 1 }]);
+});
