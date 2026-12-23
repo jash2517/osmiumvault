@@ -47,3 +47,8 @@ test("Enforce context token budget boundaries", () => {
     assert.equal(context.safeParse({ query: "Plan", tokenBudget }).success, [128, 16000].includes(tokenBudget));
   }
 });
+
+test("Reject conflicting grants for the same collection", () => {
+  const entries = [{ collectionId: id, access: "read" }, { collectionId: id, access: "write" }];
+  assert.equal(grants.safeParse(entries).success, false);
+});
