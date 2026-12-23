@@ -21,3 +21,10 @@ test("Retain combined tool, project, type and tag filters", () => {
   const filters = { projectId: other, toolId: id, collectionId: id, type: "fact", tag: "lab" };
   assert.deepEqual(search.parse({ ...filters, tag: " lab " }), { ...filters, query: "", limit: 30, offset: 0 });
 });
+
+test("Separate timeline ordering from archive visibility", () => {
+  const options = search.parse({ order: "updated", state: "all" });
+  assert.equal(options.order, "updated");
+  assert.equal(options.state, "all");
+  assert.equal(search.safeParse({ order: "all" }).success, false);
+});
