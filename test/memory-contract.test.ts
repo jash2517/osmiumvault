@@ -18,3 +18,10 @@ test("Enforce the memory body size boundary", () => {
   assert.equal(memory.parse({ ...note, content: body }).content.length, 24000);
   assert.equal(memory.safeParse({ ...note, content: body + "x" }).success, false);
 });
+
+test("Preserve the five supported memory types", () => {
+  for (const type of ["fact", "preference", "snippet", "decision", "project_context"]) {
+    assert.equal(memory.parse({ ...note, type }).type, type);
+  }
+  assert.equal(memory.safeParse({ ...note, type: "unknown" }).success, false);
+});
