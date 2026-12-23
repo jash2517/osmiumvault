@@ -48,3 +48,9 @@ test("Report competing contents for the same normalized topic", () => {
   assert.deepEqual(report.possibleConflicts, [{ memoryIds: [id, other] }]);
   assert.deepEqual(report.duplicates, []);
 });
+
+test("Exclude the exact staleness cutoff from overdue results", () => {
+  const cutoff = now - 86400000;
+  const report = hygiene([{ ...first, updatedAt: new Date(cutoff) }, { ...second, updatedAt: new Date(cutoff - 1) }], 1, now);
+  assert.deepEqual(report.stale.map(item => item.memoryId), [other]);
+});
