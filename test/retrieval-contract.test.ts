@@ -52,3 +52,8 @@ test("Reject conflicting grants for the same collection", () => {
   const entries = [{ collectionId: id, access: "read" }, { collectionId: id, access: "write" }];
   assert.equal(grants.safeParse(entries).success, false);
 });
+
+test("Prevent unsupported tool access levels and wildcard scopes", () => {
+  assert.equal(grants.safeParse([{ collectionId: id, access: "admin" }]).success, false);
+  assert.equal(grants.safeParse([{ collectionId: "*", access: "write" }]).success, false);
+});
