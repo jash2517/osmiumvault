@@ -31,3 +31,8 @@ test("Extract text blocks without importing Claude tool output", () => {
   const item = { chat_messages: [{ sender: "assistant", content }] };
   assert.deepEqual(vendorTranscripts("claude", { conversations: [item] }), ["assistant: Keep"]);
 });
+
+test("Preserve Gemini multipart text and ignore nontext parts", () => {
+  const entries = [{ role: "model", parts: [{ text: "A" }, { data: "image" }, { text: "B" }] }];
+  assert.deepEqual(vendorTranscripts("gemini", [{ entries }]), ["model: A\n\nB"]);
+});
