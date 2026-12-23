@@ -1,0 +1,11 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { vendorTranscripts } from "../src/vendor-import.js";
+function node(text: string, parent = "", role = "user") {
+  return { parent, message: { author: { role }, content: { parts: [text] } } };
+}
+
+test("Follow only the selected ChatGPT branch in conversation order", () => {
+  const mapping = { start: node("Question"), old: node("Old", "start"), end: node("Answer", "start", "assistant") };
+  assert.deepEqual(vendorTranscripts("chatgpt", [{ mapping, current_node: "end" }]), ["user: Question\n\nassistant: Answer"]);
+});
