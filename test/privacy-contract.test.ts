@@ -39,3 +39,7 @@ test("Handle mixed case and separators in secret assignments", () => {
     expectBlocked(label + " = " + "x".repeat(12));
   }
 });
+
+test("Allow redacted placeholders in configuration examples", () => {
+  assert.doesNotThrow(() => guard(["password=<redacted>", "api_key: [hidden]", "Rotate the access token"]));
+});
