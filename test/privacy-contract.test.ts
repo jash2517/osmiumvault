@@ -48,3 +48,10 @@ test("Detect labeled and formatted personal number patterns", () => {
   expectBlocked("SSN: " + "000".repeat(3));
   expectBlocked(["000", "00", "0000"].join("-"));
 });
+
+test("Screen token-shaped text across multiple memory fields", () => {
+  const example = ["eyJexample", "eyJexample", "example"].join(".");
+  expectBlocked(example);
+  assert.throws(() => guard(["Title", "Body", example]), Problem);
+  assert.doesNotThrow(() => guard(["JWT authentication", "Header, payload and signature"]));
+});
