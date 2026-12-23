@@ -12,3 +12,9 @@ test("Normalize memory content and default missing tags", () => {
 test("Reject whitespace-only memory bodies even with titles", () => {
   assert.equal(memory.safeParse({ ...note, title: "Draft", content: "   " }).success, false);
 });
+
+test("Enforce the memory body size boundary", () => {
+  const body = "x".repeat(24000);
+  assert.equal(memory.parse({ ...note, content: body }).content.length, 24000);
+  assert.equal(memory.safeParse({ ...note, content: body + "x" }).success, false);
+});
