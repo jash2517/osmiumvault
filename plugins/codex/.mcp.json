@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "osmiumvault": {
+      "url": "http://127.0.0.1:3001/mcp",
+      "bearer_token_env_var": "OSMIUM_CODEX_KEY"
+    }
+  }
+}

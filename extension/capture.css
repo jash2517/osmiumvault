@@ -1,0 +1,8 @@
+body { background: #fbfaf7; color: #1d2924; font: 14px system-ui, sans-serif; margin: 16px; width: 340px; }
+form, label { display: grid; gap: 6px; }
+form { gap: 12px; }
+input, textarea { box-sizing: border-box; border: 1px solid #a8b2a6; border-radius: 5px; font: inherit; padding: 7px; width: 100%; }
+textarea { resize: vertical; }
+button { background: #244d3a; color: white; border: 0; border-radius: 5px; font: inherit; padding: 8px 10px; cursor: pointer; }
+button:disabled { opacity: .65; }
+#status { margin: 0; }

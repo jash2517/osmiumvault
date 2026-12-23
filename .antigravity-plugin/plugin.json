@@ -1,0 +1,14 @@
+{
+  "name": "osmiumvault",
+  "version": "1.0.0",
+  "description": "Save decisions in My Vault and recall shared memories across coding assistants.",
+  "author": {
+    "name": "OsmiumVault"
+  },
+  "logo": "assets/logo.png",
+  "displayName": "OsmiumVault",
+  "suggestedPrompts": [
+    "Recall our latest architecture decisions.",
+    "Save this decision in my project collection."
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "devDependencies": {
+    "playwright": "^1.61.1",
+    "prettier": "^3.10.3"
+  },
+  "name": "osmiumvault-demo",
+  "private": true,
+  "scripts": {
+    "build": "next build --webpack && node build.mjs",
+    "test": "node workflow.mjs && node cube.mjs",
+    "test:export": "node workflow.mjs https://demo.test/ && node cube.mjs https://demo.test/",
+    "visual": "node visual.mjs",
+    "dev": "next dev --webpack"
+  },
+  "dependencies": {
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
+}

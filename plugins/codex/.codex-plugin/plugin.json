@@ -1,0 +1,15 @@
+{
+  "name": "osmiumvault",
+  "version": "1.0.0",
+  "description": "Save decisions in My Vault and recall shared memories across coding assistants.",
+  "author": {
+    "name": "OsmiumVault"
+  },
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "OsmiumVault",
+    "shortDescription": "Save decisions in My Vault and recall shared memories across coding assistants.",
+    "category": "Productivity"
+  }
+}

@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>OsmiumVault Capture</title>
+<link rel="stylesheet" href="capture.css">
+<form id="capture">
+  <label>Backend URL <input id="url" type="url" placeholder="https://vault.example" required></label>
+  <label>Tool key <input id="key" type="password" autocomplete="off" required></label>
+  <label>Collection ID <input id="collection" required></label>
+  <button id="selection" type="button">Use selected text</button>
+  <label>Memory <textarea id="content" rows="7" maxlength="24000" required></textarea></label>
+  <button id="save" type="submit">Save memory</button>
+  <p id="status" role="status"></p>
+</form>
+<script type="module" src="capture.js"></script>
+</html>

@@ -1,0 +1,7 @@
+.next/
+out/
+node_modules/
+debug.log
+baseline/
+preview/
+.env.local

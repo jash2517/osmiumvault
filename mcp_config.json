@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "osmiumvault": {
+      "url": "http://127.0.0.1:3001/mcp",
+      "headers": {
+        "Authorization": "Bearer ${OSMIUM_ANTIGRAVITY_KEY}"
+      },
+      "variables": [
+        {
+          "name": "OSMIUM_ANTIGRAVITY_KEY",
+          "title": "OsmiumVault tool key",
+          "description": "Create a dedicated scoped key in My Vault → Connected tools. Grant only the collections you need."
+        }
+      ]
+    }
+  }
+}

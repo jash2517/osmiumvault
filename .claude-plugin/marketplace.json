@@ -1,0 +1,14 @@
+{
+  "name": "osmiumvault-tools",
+  "description": "Save decisions in My Vault and recall shared memories across coding assistants.",
+  "owner": {
+    "name": "OsmiumVault"
+  },
+  "plugins": [
+    {
+      "name": "osmiumvault",
+      "source": "./plugins/claude",
+      "description": "Save decisions in My Vault and recall shared memories across coding assistants."
+    }
+  ]
+}
