@@ -41,3 +41,9 @@ test("Convert Gemini activity prompts and details into dialog", () => {
   const item = { title: "Prompted Hello", details: [{ description: "Welcome" }] };
   assert.deepEqual(vendorTranscripts("gemini", [item]), ["user: Hello\n\nmodel: Welcome"]);
 });
+
+test("Reject empty and oversized vendor conversation batches", () => {
+  for (const batch of [[], Array(501).fill({ title: "Prompt" })]) {
+    assert.throws(() => vendorTranscripts("gemini", batch), /1 to 500/);
+  }
+});
