@@ -57,3 +57,8 @@ test("Prevent unsupported tool access levels and wildcard scopes", () => {
   assert.equal(grants.safeParse([{ collectionId: id, access: "admin" }]).success, false);
   assert.equal(grants.safeParse([{ collectionId: "*", access: "write" }]).success, false);
 });
+
+test("Preserve separate read and write scopes when naming a tool", () => {
+  const entries = [{ collectionId: id, access: "read" }, { collectionId: other, access: "write" }];
+  assert.deepEqual(toolKey.parse({ name: " Agent ", grants: entries }), { name: "Agent", grants: entries });
+});
