@@ -32,3 +32,9 @@ test("Keep project assignment independent of collection identity", () => {
   assert.equal(item.projectId, other);
   assert.deepEqual(changes.parse({ projectId: null }), { projectId: null });
 });
+
+test("Validate importance as a whole number from zero to five", () => {
+  for (const importance of [-1, 0, 2.5, 5, 6]) {
+    assert.equal(changes.safeParse({ importance }).success, importance === 0 || importance === 5);
+  }
+});
