@@ -42,3 +42,9 @@ test("Isolate duplicate detection by collection", () => {
   const report = hygiene([first, { ...second, collectionId: other }], 30, now);
   assert.deepEqual(report.duplicates, []);
 });
+
+test("Report competing contents for the same normalized topic", () => {
+  const report = hygiene([first, { ...second, title: " LANGUAGE ", content: "Use Go" }], 30, now);
+  assert.deepEqual(report.possibleConflicts, [{ memoryIds: [id, other] }]);
+  assert.deepEqual(report.duplicates, []);
+});
