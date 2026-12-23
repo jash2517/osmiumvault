@@ -41,3 +41,9 @@ test("Require a task and omit pagination from context packs", () => {
     query: "Plan", tokenBudget: 2000,
   });
 });
+
+test("Enforce context token budget boundaries", () => {
+  for (const tokenBudget of [127, 128, 16000, 16001]) {
+    assert.equal(context.safeParse({ query: "Plan", tokenBudget }).success, [128, 16000].includes(tokenBudget));
+  }
+});
