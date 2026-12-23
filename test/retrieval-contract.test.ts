@@ -34,3 +34,10 @@ test("Require precise timestamps for search date filters", () => {
   assert.equal(search.parse({ from }).from, from);
   assert.equal(search.safeParse({ to: "yesterday" }).success, false);
 });
+
+test("Require a task and omit pagination from context packs", () => {
+  assert.equal(context.safeParse({ query: " " }).success, false);
+  assert.deepEqual(context.parse({ query: " Plan ", offset: 42, limit: 5, state: "all" }), {
+    query: "Plan", tokenBudget: 2000,
+  });
+});
