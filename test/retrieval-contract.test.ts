@@ -16,3 +16,8 @@ test("Coerce URL pagination and reject oversized windows", () => {
     assert.equal(search.safeParse(args).success, false);
   }
 });
+
+test("Retain combined tool, project, type and tag filters", () => {
+  const filters = { projectId: other, toolId: id, collectionId: id, type: "fact", tag: "lab" };
+  assert.deepEqual(search.parse({ ...filters, tag: " lab " }), { ...filters, query: "", limit: 30, offset: 0 });
+});
