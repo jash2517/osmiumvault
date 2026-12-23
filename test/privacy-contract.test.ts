@@ -26,3 +26,10 @@ test("Block cloud access identifiers in pasted configuration", () => {
 test("Filter private key headers before persistence", () => {
   for (const type of ["RSA ", "EC ", ""]) expectBlocked("-----BEGIN " + type + "PRIVATE KEY-----");
 });
+
+test("Prevent database connection credentials in captured text", () => {
+  for (const scheme of ["postgresql", "postgres", "mysql", "mongodb+srv"]) {
+    expectBlocked(scheme + "://fixture:example@db.invalid/test");
+  }
+  assert.doesNotThrow(() => guard(["postgresql://db.invalid/test"]));
+});
