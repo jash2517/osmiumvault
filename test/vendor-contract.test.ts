@@ -20,3 +20,8 @@ test("Skip hidden messages and system roles in ChatGPT exports", () => {
   const mapping = { start: node("Visible"), system: node("Internal", "start", "system"), end: { message: hidden, parent: "system" } };
   assert.deepEqual(vendorTranscripts("chatgpt", [{ mapping, current_node: "end" }]), ["user: Visible"]);
 });
+
+test("Prefer Claude message text over duplicate content blocks", () => {
+  const message = { sender: "human", text: "Primary", content: [{ type: "text", text: "Fallback" }] };
+  assert.deepEqual(vendorTranscripts("claude", [{ chat_messages: [message] }]), ["human: Primary"]);
+});
