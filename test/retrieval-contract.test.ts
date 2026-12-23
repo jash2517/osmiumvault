@@ -7,3 +7,12 @@ const other = "22222222-2222-4222-8222-222222222222";
 test("Apply default search pagination for an empty feed", () => {
   assert.deepEqual(search.parse({}), { query: "", limit: 30, offset: 0 });
 });
+
+test("Coerce URL pagination and reject oversized windows", () => {
+  const page = search.parse({ limit: "100", offset: "24" });
+  assert.equal(page.limit, 100);
+  assert.equal(page.offset, 24);
+  for (const args of [{ limit: 101 }, { offset: -1 }, { limit: "1.5" }]) {
+    assert.equal(search.safeParse(args).success, false);
+  }
+});
