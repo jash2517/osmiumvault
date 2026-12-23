@@ -36,3 +36,8 @@ test("Preserve Gemini multipart text and ignore nontext parts", () => {
   const entries = [{ role: "model", parts: [{ text: "A" }, { data: "image" }, { text: "B" }] }];
   assert.deepEqual(vendorTranscripts("gemini", [{ entries }]), ["model: A\n\nB"]);
 });
+
+test("Convert Gemini activity prompts and details into dialog", () => {
+  const item = { title: "Prompted Hello", details: [{ description: "Welcome" }] };
+  assert.deepEqual(vendorTranscripts("gemini", [item]), ["user: Hello\n\nmodel: Welcome"]);
+});
