@@ -47,3 +47,10 @@ test("Reject empty and oversized vendor conversation batches", () => {
     assert.throws(() => vendorTranscripts("gemini", batch), /1 to 500/);
   }
 });
+
+test("Keep long imported transcripts intact across capture chunks", () => {
+  const title = "x".repeat(48000);
+  const parts = vendorTranscripts("gemini", [{ title }]);
+  assert.deepEqual(parts.map(part => part.length), [24000, 24000, 6]);
+  assert.equal(parts.join(""), "user: " + title);
+});
