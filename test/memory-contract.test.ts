@@ -44,3 +44,10 @@ test("Distinguish explicit unpinning from an empty patch", () => {
   assert.equal(changes.safeParse({}).success, false);
   assert.equal(changes.safeParse({ ownerId: other }).success, false);
 });
+
+test("Require time zones for expiry and allow clearing expiry", () => {
+  const expiresAt = "2030-05-14T12:30:00+05:30";
+  assert.equal(changes.parse({ expiresAt }).expiresAt, expiresAt);
+  assert.equal(changes.safeParse({ expiresAt: expiresAt.slice(0, 19) }).success, false);
+  assert.equal(changes.parse({ expiresAt: null }).expiresAt, null);
+});
