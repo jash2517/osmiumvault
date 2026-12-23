@@ -28,3 +28,9 @@ test("Separate timeline ordering from archive visibility", () => {
   assert.equal(options.state, "all");
   assert.equal(search.safeParse({ order: "all" }).success, false);
 });
+
+test("Require precise timestamps for search date filters", () => {
+  const from = "2026-01-01T00:00:00Z";
+  assert.equal(search.parse({ from }).from, from);
+  assert.equal(search.safeParse({ to: "yesterday" }).success, false);
+});
