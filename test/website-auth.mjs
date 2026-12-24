@@ -1,4 +1,3 @@
-import { AccountAI } from "../src/byok.ts";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createHash, randomUUID } from "node:crypto";
@@ -78,23 +77,12 @@ try {
   const connectorId = randomUUID();
   const decisions = [];
   let mcpPosts = 0;
-  const extractTestConversation = async () => ({ suggestions: [
-    { title: "Lab checklist", content: "We decided to record each calibration in the lab book.", tags: ["calibration"] },
-    { title: "Unneeded draft", content: "An unused suggestion for the review test.", tags: [] },
-  ] });
-  const ai = new AccountAI(pool, "ab".repeat(32), "fixture", async url => {
-    if (url.endsWith("/embeddings")) return Response.json({ data: [{ embedding: Array(1536).fill(1) }] });
-    return Response.json({ status: "completed", output: [{ content: [
-      { type: "output_text", text: JSON.stringify(await extractTestConversation()) }
-    ] }] });
-  });
-  const worker = new Worker(pool, { ai, webhookDestinations: new Set() });
-  const app = appFor(new Vault(pool, undefined, { ai, asyncEmbedding: true }), auth, {
+  const worker = new Worker(pool, { webhookDestinations: new Set() });
+  const app = appFor(new Vault(pool), auth, {
     savePreferences: async (token, preferences) => {
       access.get(token).user_metadata = { osmiumvault: preferences };
     },
     webOrigin: "https://demo.test", mcpOrigins: [], proxyHops: 0, ready: async () => {},
-    ai,
     oauth: {
       issuer: "https://issuer.test/auth/v1",
       resource: "https://vault.test/mcp",
@@ -136,14 +124,6 @@ try {
     const response = await fetch(api + new URL(request.url()).pathname + new URL(request.url()).search, {
       method: request.method(), headers: await request.allHeaders(), body: request.postDataBuffer() ?? undefined,
     });
-    if (new URL(request.url()).pathname === "/v1/capture/queue" && response.status === 202) {
-      const job = await response.clone().json();
-      for (let step = 0; step < 30; step++) {
-        const { rows } = await database.query("SELECT status FROM osmiumvault.jobs WHERE id=$1", [job.id]);
-        if (rows[0].status === "done") break;
-        assert.ok(await worker.step(), "The worker should process the queued conversation");
-      }
-    }
     const headers = Object.fromEntries(response.headers);
     delete headers["content-encoding"];
     delete headers["transfer-encoding"];
@@ -246,31 +226,30 @@ try {
   await page.getByText("No memories match your search.", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Clear search" }).click();
   await page.getByText("No memories yet.", { exact: false }).waitFor();
-  await page.getByRole("button", { name: "Review inbox", exact: true }).click();
-  await page.getByLabel("OpenAI API key").fill("sk-" + "a".repeat(32));
-  assert.ok(await page.getByLabel("Conversation", { exact: true }).isDisabled());
-  await page.getByRole("button", { name: "Enable OpenAI" }).click();
-  await page.getByRole("button", { name: "Remove key" }).waitFor();
-  await page.getByLabel("Conversation", { exact: true }).fill("We decided to record each calibration in the lab book.");
-  await page.getByLabel("Destination collection", { exact: true }).selectOption({ label: "Observations" });
-  await page.getByRole("button", { name: "Extract suggestions" }).click();
-  const suggestion = title => page.locator(".capture-draft").filter({
-    has: page.getByRole("heading", { name: title, exact: true }),
-  });
-  await suggestion("Lab checklist").waitFor();
-  const beforeReview = await database.query("SELECT id FROM osmiumvault.memories WHERE title='Lab checklist'");
-  assert.equal(beforeReview.rows.length, 0);
-  await suggestion("Unneeded draft").getByRole("button", { name: "Dismiss suggestion" }).click();
-  await suggestion("Unneeded draft").waitFor({ state: "detached" });
-  await suggestion("Lab checklist").getByRole("button", { name: "Approve memory" }).click();
-  await page.getByText("Memory approved and saved.", { exact: true }).waitFor();
-  await page.getByText("No pending suggestions.", { exact: true }).waitFor();
-  await page.getByRole("button", { name: "Remove key" }).click();
-  await page.getByRole("button", { name: "Enable OpenAI" }).waitFor();
-  await page.getByRole("button", { name: "Memories", exact: true }).click();
-  await page.locator(".vault-memory").filter({ hasText: "Lab checklist" }).waitFor();
-  assert.equal(await page.locator(".vault-memory").filter({ hasText: "Unneeded draft" }).count(), 0);
-  console.log("Conversation extraction, worker processing, review, dismissal, and approved memory persistence passed.");
+  assert.equal(await page.getByRole("button", { name: "Review inbox", exact: true }).count(), 0);
+  await sectionButton("Connected tools").click();
+  await page.getByRole("heading", { name: "Connect an AI tool" }).waitFor();
+  const createKeyButton = sectionButton("Create API key");
+  assert.ok(!(await createKeyButton.isVisible()));
+  await page.getByText("Advanced setup", { exact: true }).click();
+  await createKeyButton.waitFor();
+  await sectionButton("Audit log").click();
+  const auditView = page.getByRole("combobox", { name: "Audit activity view" });
+  assert.equal(await auditView.inputValue(), "important");
+  await page.getByRole("heading", { name: "Delete memory", exact: true }).waitFor();
+  await auditView.selectOption("all");
+  await page.getByRole("heading", { name: "Read audit log", exact: true }).first().waitFor();
+
+  if (process.env.WORKSPACE_ONLY === "core") {
+    await page.goto("https://demo.test/oauth/consent?authorization_id=" + authorizationId);
+    await page.getByRole("heading", { name: "Test remote connector" }).waitFor();
+    await page.getByLabel("Access for Observations", { exact: true }).selectOption("read");
+    await page.getByRole("button", { name: "Approve access" }).click();
+    await page.waitForURL("https://connector.test/approve");
+    await page.goto("https://demo.test/vault");
+    await sectionButton("Connected tools").click();
+    await page.getByRole("heading", { name: "Test remote connector" }).waitFor();
+  }
 
   if (process.env.WORKSPACE_ONLY !== "core") {
   async function saveMemory(owner, title, collectionName = "Projects") {
@@ -298,8 +277,9 @@ try {
 
   await page.getByRole("button", { name: "Connected tools", exact: true }).click();
   await page.setViewportSize({ width: 320, height: 740 });
-  const picker = page.getByLabel("AI tool");
-  const snippet = page.locator(".mcp-snippet");
+  await page.getByText("Advanced setup", { exact: true }).click();
+  const picker = page.locator(".advanced-tool-setup").getByLabel("AI tool");
+  const snippet = page.locator(".advanced-tool-setup .mcp-snippet");
   const claudeConfig = JSON.parse(await snippet.textContent());
   assert.equal(claudeConfig.mcpServers.osmiumvault.type, "http");
   assert.equal(claudeConfig.mcpServers.osmiumvault.headers.Authorization, "Bearer ${OSMIUM_TOOL_KEY}");
@@ -370,6 +350,7 @@ try {
     await handoffCard.locator("summary").click();
     await handoffCard.getByText(created.content, { exact: true }).waitFor();
     await page.getByRole("button", { name: "Connected tools", exact: true }).click();
+    await page.getByText("Advanced setup", { exact: true }).click();
     const denied = await desktop.callTool({ name: "save_memory", arguments: {
       collection: projects.id, title: "Denied fixture", content: "This should not be saved.",
     } });
@@ -452,7 +433,7 @@ try {
   await page.getByText("google@example.test", { exact: true }).waitFor();
   assert.equal(await page.getByText("Study assistant plan", { exact: true }).count(), 0);
   await page.getByRole("button", { name: "Connected tools", exact: true }).click();
-  await page.getByText("No tools connected yet.", { exact: false }).waitFor();
+  await page.getByText("No OAuth connections yet.", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Sign out" }).click();
   await page.waitForURL("**/login");
   await page.goto("https://demo.test/oauth/consent?authorization_id=" + authorizationId);

@@ -128,13 +128,6 @@ export async function verifyWorkspace(page, db, owner, worker) {
   await click("Memory health");
   await page
     .locator("summary")
-    .filter({ hasText: "Review conflict" })
-    .first()
-    .click();
-  await click("Mark resolved");
-  await see("Review resolved.");
-  await page
-    .locator("summary")
     .filter({ hasText: "matching memories" })
     .first()
     .click();
@@ -165,33 +158,9 @@ export async function verifyWorkspace(page, db, owner, worker) {
   await click("Weekly digest");
   await page.locator("summary").filter({ hasText: "Observatory" }).first().waitFor();
   console.log(
-    "JSON import, advanced filters, related memories, conflict review, merging and digest passed.",
+    "JSON import, advanced filters, related memories, merging and digest passed.",
   );
-  await click("Review inbox");
-  await label("OpenAI API key").fill("sk-" + "a".repeat(32));
-  await click("Enable OpenAI");
-  await page.getByRole("button", { name: "Remove key" }).waitFor();
-  await click("Import");
-  await label("Import source").selectOption("gemini");
-  await label("Destination").selectOption({ label: "Science" });
-  await page
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "activity.json",
-      mimeType: "application/json",
-      buffer: Buffer.from(
-        '[{"title":"Prompted Record a calibration decision."}]',
-      ),
-    });
-  await click("Send for review");
-  await page.getByText(/1 extraction jobs queued/).waitFor();
-  for (let i = 0; i < 12 && (await worker.step()); i++) {}
-  await click("Open review inbox");
-  await see("Lab checklist");
-  await page
-    .getByRole("button", { name: "Dismiss suggestion" })
-    .first()
-    .click();
+  assert.equal(await page.getByRole("button", { name: "Review inbox", exact: true }).count(), 0);
   await click("Settings");
   await page.locator(".danger-zone summary").click();
   const erase = page.getByRole("button", {
@@ -217,6 +186,6 @@ export async function verifyWorkspace(page, db, owner, worker) {
   await see("Removed collection.");
   assert.deepEqual(errors, []);
   console.log(
-    "Conversation import, draft review, confirmed deletion and organizer cleanup passed.",
+    "Confirmed deletion and organizer cleanup passed.",
   );
 }

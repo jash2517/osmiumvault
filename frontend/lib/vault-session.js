@@ -35,11 +35,10 @@ export function clearSession() {
 
 export async function vaultRequest(
   path,
-  { body, token, download, contentType, method = "GET" } = {},
+  { body, token, download, method = "GET" } = {},
 ) {
   const headers = {};
-  if (body !== undefined)
-    headers["Content-Type"] = contentType || "application/json";
+  if (body !== undefined) headers["Content-Type"] = "application/json";
   if (token) headers.Authorization = `Bearer ${token}`;
 
   let response;
@@ -47,7 +46,7 @@ export async function vaultRequest(
     response = await fetch(`${apiBase}/v1${path}`, {
       method,
       headers,
-      body: contentType ? body : JSON.stringify(body),
+      body: JSON.stringify(body),
       cache: "no-store",
       signal: AbortSignal.timeout(path.startsWith("/import/") ? 120000 : 15000),
     });

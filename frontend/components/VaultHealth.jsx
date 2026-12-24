@@ -47,7 +47,7 @@ function Preview({ memory, collections, projects }) {
   );
 }
 
-function Comparison({ ids, conflict, stale, ctx, titles }) {
+function Comparison({ ids, stale, ctx, titles }) {
   const [open, setOpen] = useState(false);
   const [index, setIndex] = useState(1);
   const [target, setTarget] = useState(0);
@@ -85,11 +85,8 @@ function Comparison({ ids, conflict, stale, ctx, titles }) {
       <summary>
         {stale
           ? "Last updated " + new Date(stale.updatedAt).toLocaleDateString()
-          : conflict
-            ? "Review conflict · " +
-              new Date(conflict.createdAt).toLocaleDateString()
-            : ids.length + " matching memories"}{" "}
-        · {conflict?.firstTitle || titles?.[ids[0]] || "Memory"}
+          : ids.length + " matching memories"}{" "}
+        · {titles?.[ids[0]] || "Memory"}
       </summary>
       {open && (
         <Resource
@@ -158,55 +155,23 @@ function Comparison({ ids, conflict, stale, ctx, titles }) {
                                 <button disabled={busy} onClick={() => edit(m)}>
                                   Edit {i ? "second" : "first"}
                                 </button>
-                                {!conflict &&
-                                  first.projectId === second.projectId && (
-                                    <button
-                                      disabled={busy}
-                                      onClick={() =>
-                                        merge(m, i ? first : second)
-                                      }
-                                    >
-                                      Keep {i ? "second" : "first"} and merge
-                                    </button>
-                                  )}
+                                {first.projectId === second.projectId && (
+                                  <button
+                                    disabled={busy}
+                                    onClick={() => merge(m, i ? first : second)}
+                                  >
+                                    Keep {i ? "second" : "first"} and merge
+                                  </button>
+                                )}
                               </div>
                             </div>
                           ))}
                         </div>
-                        {!conflict && first.projectId !== second.projectId && (
+                        {first.projectId !== second.projectId && (
                           <p>
                             Assign these entries to the same project before
                             merging.
                           </p>
-                        )}
-                        {conflict && (
-                          <>
-                            <p className="account-note">
-                              Edit an entry to correct it. Marking a review
-                              resolved or dismissed keeps both memories
-                              unchanged.
-                            </p>
-                            <div className="vault-actions">
-                              {["resolved", "dismissed"].map((status) => (
-                                <button
-                                  key={status}
-                                  disabled={busy}
-                                  onClick={() =>
-                                    mutate(
-                                      "/conflicts/" + conflict.id,
-                                      { status },
-                                      "Review " + status + ".",
-                                      "PATCH",
-                                    )
-                                  }
-                                >
-                                  {status === "resolved"
-                                    ? "Mark resolved"
-                                    : "Dismiss conflict"}
-                                </button>
-                              ))}
-                            </div>
-                          </>
                         )}
                       </>
                     )}
@@ -237,13 +202,6 @@ export function Health(ctx) {
         {(report) => {
           const groups = [
             ["Duplicates", report.duplicates.map((group) => group.memoryIds)],
-            [
-              "Similar text",
-              report.nearDuplicates.map((pair) => [
-                pair.firstId,
-                pair.secondId,
-              ]),
-            ],
           ];
           return (
             <>
@@ -276,26 +234,6 @@ export function Health(ctx) {
                     ids={[item.memoryId]}
                     stale={item}
                     titles={report.titles}
-                    ctx={ctx}
-                  />
-                ))}
-              </div>
-            </>
-          );
-        }}
-      </Resource>
-      <Resource path="/conflicts" onUnauthorized={onUnauthorized}>
-        {(items) => {
-          const open = items.filter((c) => c.status === "open");
-          return (
-            <>
-              <h3>Open conflicts · {open.length}</h3>
-              <div className="vault-records">
-                {open.map((c) => (
-                  <Comparison
-                    key={c.id}
-                    ids={[c.firstId, c.secondId]}
-                    conflict={c}
                     ctx={ctx}
                   />
                 ))}

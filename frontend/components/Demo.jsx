@@ -157,12 +157,12 @@ function CaptureReview() {
     <section className="section" id="save">
       <SectionLabel title="02 / Save" subtitle="Review before saving" />
       <h2>Remember what matters.</h2>
-      <p>One conversation. Five reusable memories.</p>
+      <p>See how an assistant can suggest memories for you to save.</p>
       <div className="panel paper">
         <small>You → GPT</small>
         <div className="source"></div>
         <button className="primary" id="extract">
-          Extract memories ↓
+          Show example memories ↓
         </button>
         <div id="extracted"></div>
         <div role="status" id="receipt"></div>

@@ -1,17 +1,13 @@
-import { AccountAI, AiPaused } from "./byok.js";
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import express, { type Request } from "express";
 import cors from "cors";
 import { rateLimit } from "express-rate-limit";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
-import { Problem, changes, collection, context, grants, guard, id, memory, search, toolKey } from "./input.js";
+import { Problem, changes, collection, context, grants, id, memory, search, toolKey } from "./input.js";
 import { serveMcp } from "./mcp.js";
-import { captureInput, captureResult, type Capture } from "./capture.js";
 import { overviewQuery, transfer } from "./review.js";
 import { clientId, verifiedClaims, type ConnectorOAuth } from "./oauth.js";
-import { uploadedTranscripts } from "./vendor-upload.js";
-import { vendor, vendorTranscripts } from "./vendor-import.js";
 import { Vault } from "./vault.js";
 
 type Auth = Pick<SupabaseClient["auth"], "getUser" | "signUp" | "signInWithPassword" | "signInWithIdToken" | "refreshSession" | "admin">;
@@ -38,6 +34,7 @@ const preferences = z.object({
 const credentials = z.object({ email: z.email().max(254), password: z.string().min(8).max(128) });
 const tokens = z.object({ token: z.string().min(1).max(8192), nonce: z.string().min(16).max(256) });
 const auditQuery = z.object({
+  view: z.enum(["important", "all"]).default("all"),
   limit: z.coerce.number().int().min(1).max(100).default(30),
   before: z.string().regex(/^[1-9][0-9]{0,18}$/).refine(value => BigInt(value) <= 9223372036854775807n).optional()
 });
@@ -45,7 +42,7 @@ const auditQuery = z.object({
 export function appFor(vault: Vault, auth: () => Auth, config: {
   metricsToken?: string; metrics?: () => Promise<object>; webhookDestinations?: ReadonlySet<string>;
   savePreferences?: (token: string, settings: z.infer<typeof preferences>) => Promise<void>;
-  ai?: AccountAI; oauth?: ConnectorOAuth; capture?: Capture; webOrigin: string; mcpOrigins: string[]; proxyHops: number; ready: () => Promise<unknown>;
+  oauth?: ConnectorOAuth; webOrigin: string; mcpOrigins: string[]; proxyHops: number; ready: () => Promise<unknown>;
 }) {
   const app = express();
   app.disable("x-powered-by");
@@ -72,7 +69,7 @@ export function appFor(vault: Vault, auth: () => Auth, config: {
   });
   const parseBody = express.json({ limit: "160kb" });
   app.use((req, res, next) => {
-    if (req.method === "POST" && /^\/v1\/import\/(json|chatgpt|claude|gemini)\/?$/i.test(req.path)) next();
+    if (req.method === "POST" && /^\/v1\/import\/json\/?$/i.test(req.path)) next();
     else parseBody(req, res, next);
   });
 
@@ -171,45 +168,7 @@ export function appFor(vault: Vault, auth: () => Auth, config: {
     z.literal("DELETE ALL MEMORIES").parse(req.body?.confirmation);
     res.json(await vault.deleteAll(res.locals.actor));
   });
-  async function requireCapture(owner: string) {
-    const capture = (await config.ai?.resolve(owner))?.capture ?? config.capture;
-    if (!capture) {
-      if (config.ai) throw new AiPaused();
-      throw new Problem(503, "Chat capture is not configured");
-    }
-    return capture;
-  }
-
-  if (config.ai) {
-    const ai = config.ai;
-    api.put("/settings/openai", async (req,res) => {
-      const key = z.string().trim().regex(/^sk-[A-Za-z0-9_-]{20,500}$/).parse(req.body?.key);
-      await ai.change(res.locals.actor.ownerId, key);
-      res.json({ saved: true });
-    });
-    api.delete("/settings/openai", async (_req,res) => {
-      await ai.change(res.locals.actor.ownerId);
-      res.json({ removed: true });
-    });
-  }
-  api.post("/embeddings/backfill", async (_req,res) => {
-    if (config.ai) await requireCapture(res.locals.actor.ownerId);
-    res.status(202).json(await vault.backfill(res.locals.actor)); });
   api.get("/reports", async (_req,res) => { res.json(await vault.reports(res.locals.actor)); });
-  api.get("/capture/inbox", async (_req,res) => { res.json(await vault.inbox(res.locals.actor)); });
-  api.get("/capture/jobs", async (_req,res) => {
-    const ai = await config.ai?.status(res.locals.actor.ownerId);
-    res.json({ ai, extractionEnabled: ai ? ai.status === "enabled" : Boolean(config.capture), jobs: await vault.captureJobs(res.locals.actor) });
-  });
-  api.post("/capture/inbox/:id", async (req,res) => {
-    const decision = z.enum(["accept","dismiss"]).parse(req.body?.decision);
-    res.json(await vault.reviewCapture(res.locals.actor,id.parse(req.params.id),decision==="accept"));
-  });
-  api.post("/capture/queue", async (req,res) => {
-    await requireCapture(res.locals.actor.ownerId);
-    const input = captureInput.extend({ collectionId:id,requestId:z.string().trim().min(1).max(100) }).parse(req.body);
-    res.status(202).json(await vault.queueCapture(res.locals.actor,input.collectionId,input.chat,input.requestId));
-  });
   api.get("/webhooks", async (_req,res) => { res.json(await vault.webhooks(res.locals.actor)); });
   api.post("/webhooks", async (req,res) => {
     const destination = z.url().parse(req.body?.destination);
@@ -244,12 +203,6 @@ export function appFor(vault: Vault, auth: () => Auth, config: {
   });
   api.post("/context", async (req, res) => {
     res.json(await vault.contextPack(res.locals.actor, context.parse(req.body)));
-  });
-  api.get("/conflicts", async (_req, res) => { res.json(await vault.conflicts(res.locals.actor)); });
-  api.patch("/conflicts/:id", async (req, res) => {
-    const status = z.enum(["dismissed","resolved"]).parse(req.body?.status);
-    await vault.resolveConflict(res.locals.actor, id.parse(req.params.id), status);
-    res.sendStatus(204);
   });
   api.post("/memories/:id/archive", async (req, res) => {
     res.json(await vault.archive(res.locals.actor, id.parse(req.params.id), true));
@@ -294,8 +247,8 @@ export function appFor(vault: Vault, auth: () => Auth, config: {
     res.sendStatus(204);
   });
   api.get("/audit", async (req, res) => {
-    const { limit, before } = auditQuery.parse(req.query);
-    res.json(await vault.auditLog(res.locals.actor, limit, before));
+    const { limit, before, view } = auditQuery.parse(req.query);
+    res.json(await vault.auditLog(res.locals.actor, limit, before, view));
   });
   api.get("/export/:format", async (req, res) => {
     const format = z.enum(["json", "md"]).parse(req.params.format);
@@ -333,39 +286,6 @@ export function appFor(vault: Vault, auth: () => Auth, config: {
   api.post("/import/json", express.json({ limit: "16mb" }), async (req, res) => {
     res.status(201).json(await vault.import(res.locals.actor, transfer.parse(req.body)));
   });
-  api.post("/import/:vendor", express.json({ limit:"16mb" }),
-    express.raw({ type:["application/zip","text/html"], limit:"16mb", inflate:false }), async (req,res) => {
-    await requireCapture(res.locals.actor.ownerId);
-    const source = vendor.parse(req.params.vendor);
-    if (Buffer.isBuffer(req.body)) {
-      const { collectionId,requestId } = z.object({ collectionId:id,requestId:z.string().trim().min(1).max(100) }).parse(req.query);
-      const { transcripts, ...attachments } = await uploadedTranscripts(source,req.body,req.is("text/html") ? "html" : "zip");
-      res.status(202).json({ ...await vault.queueImport(res.locals.actor,collectionId,transcripts,requestId),...attachments });
-      return;
-    }
-    const { collectionId,requestId,exportData } = z.object({ collectionId:id,requestId:z.string().trim().min(1).max(100),
-      exportData:z.unknown() }).parse(req.body);
-    const transcripts = vendorTranscripts(source,exportData);
-    res.status(202).json(await vault.queueImport(res.locals.actor,collectionId,transcripts,requestId));
-  });
-  api.post("/capture/preview", async (req, res) => {
-    const capture = await requireCapture(res.locals.actor.ownerId);
-    const { chat } = captureInput.parse(req.body);
-    guard([chat]);
-    try {
-      const result = captureResult.parse(await capture(chat));
-      const suggestions = result.suggestions.filter(entry => {
-        try { guard([entry.title, entry.content, ...entry.tags]); return true; }
-        catch { return false; }
-      });
-      await vault.recordAccess(res.locals.actor,"preview_capture");
-      res.json({ suggestions });
-    } catch (error) {
-      if (error instanceof AiPaused) throw error;
-      throw new Problem(502, "Chat capture could not produce suggestions");
-    }
-  });
-
   const oauth = config.oauth;
   if (oauth) {
     app.get("/.well-known/oauth-protected-resource/mcp", (_req, res) => {

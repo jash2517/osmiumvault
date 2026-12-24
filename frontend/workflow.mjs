@@ -145,8 +145,7 @@ try {
     tourDrafts[0].text = "light theme";
     saveTourDrafts();
   });
-  await click("#stage button");
-  assert.match(await $("#stage").textContent(), /light theme/);
+  assert.equal(await page.evaluate(() => activeMemories(CUSTOM_SCENARIO).filter(memory => /^(dark|light) theme$/.test(memory.text)).length), 2);
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.evaluate(() => {
     runComparison(0);
@@ -163,7 +162,7 @@ try {
   assert.deepEqual(errors, []);
   console.log(
     site || "Offline",
-    "workspace, tour, scenarios, permissions, custom input, conflicts, history, export, reset and replay passed",
+    "workspace, tour, scenarios, permissions, custom input, history, export, reset and replay passed",
   );
 } finally {
   await browser.close();

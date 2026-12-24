@@ -76,7 +76,7 @@ const scenarios = [
     name: "Research",
     question: "Compare my options.",
     withoutMemory: "Which options and criteria?",
-    facts: ["Compare keyword and semantic search", "Focus on relevance"],
+    facts: ["Practice keyword search and filters", "Focus on relevance"],
     withMemory: "Try each search method for the query “cheap travel”.",
   },
   {
@@ -924,7 +924,7 @@ function scenarioPreview(exampleIndex) {
     case "Research":
       content = [
         '<select aria-label="Search method" onchange="changeSearchMethod(this)">',
-        "<option>Keyword search</option><option>Semantic search</option>",
+        "<option>Keyword search</option><option>Keyword search with filters</option>",
         "</select><p>Cheap travel · exact words</p>",
       ].join("");
       break;
@@ -1048,7 +1048,6 @@ let scanTimer;
 let vaultTab = 0;
 let vaultQuery = "";
 let collectionFilter = -1;
-let pendingConflicts = [];
 let tourRenderVersion = 0;
 
 // Sandbox navigation and approval. Reuse edited drafts on back navigation.
@@ -1061,7 +1060,6 @@ function selectScenario(exampleIndex) {
   tourDrafts = createDrafts(exampleIndex);
   lastExtractedConversation = "";
   contextQuery = "";
-  pendingConflicts = [];
   renderTour();
 }
 
@@ -1120,7 +1118,6 @@ function finishReview() {
 }
 
 function saveTourDrafts() {
-  pendingConflicts = [];
   skipped = 0;
   approved = 0;
   duplicates = 0;
@@ -1132,15 +1129,6 @@ function saveTourDrafts() {
       skipped++;
       continue;
     }
-    const existing = activeMemories(scenarioIndex).find(
-      (memory) =>
-        (memory.layerIndex === candidate.layerIndex &&
-          scenarioIndex !== CUSTOM_SCENARIO) ||
-        (/light theme/i.test(candidate.text) &&
-          /dark theme/i.test(memory.text)) ||
-        (/dark theme/i.test(candidate.text) &&
-          /light theme/i.test(memory.text)),
-    );
     const duplicate = activeMemories(scenarioIndex).find(
       (memory) =>
         memory.text === candidate.text &&
@@ -1157,64 +1145,12 @@ function saveTourDrafts() {
       }
       continue;
     }
-    if (
-      existing &&
-      !permissions[sourceAssistant][existing.collectionIndex].write
-    ) {
-      skipped++;
-      continue;
-    }
-    if (existing) {
-      pendingConflicts.push({
-        existing,
-        candidate: {
-          ...candidate,
-        },
-      });
-    } else {
-      approved++;
-      memories.push(createMemory(candidate, scenarioIndex, sourceAssistant));
-      logActivity(`${sourceAssistant} saved ${candidate.text}`);
-    }
-  }
-  refreshMemoryViews();
-  if (pendingConflicts.length) {
-    renderTour();
-    return;
-  }
-  finishReview();
-}
-
-function resolveConflict(choice) {
-  const { existing, candidate } = pendingConflicts.shift();
-  if (
-    !permissions[sourceAssistant][candidate.collectionIndex].write ||
-    !permissions[sourceAssistant][existing.collectionIndex].write
-  ) {
-    choice = 2;
-  }
-  if (choice === 0) {
-    updateMemoryText(existing, candidate.text);
-    existing.collectionIndex = candidate.collectionIndex;
-    existing.source = sourceAssistant;
-  }
-  if (choice === 1) {
-    memories.push(createMemory(candidate, scenarioIndex, sourceAssistant));
-  }
-  logActivity(
-    `${["Replaced", "Kept both", "Rejected"][choice]} · ${candidate.text}`,
-  );
-  refreshMemoryViews();
-  if (choice === 2) {
-    skipped++;
-  } else {
     approved++;
+    memories.push(createMemory(candidate, scenarioIndex, sourceAssistant));
+    logActivity(`${sourceAssistant} saved ${candidate.text}`);
   }
-  if (pendingConflicts.length) {
-    renderTour();
-  } else {
-    finishReview();
-  }
+  refreshMemoryViews();
+  finishReview();
 }
 
 function selectAssistant(role, assistantIndex) {
@@ -1325,25 +1261,12 @@ function collectionControls(permission) {
 }
 
 function reviewStep() {
-  if (pendingConflicts.length > 0) {
-    const { existing, candidate } = pendingConflicts[0];
-    const actions = ["Replace", "Keep both", "Reject"].map((label, index) =>
-      buttonMarkup(label, `resolveConflict(${index})`),
-    );
-    return [
-      "<h3>Review a possible change.</h3>",
-      `<p>Saved · ${escapeHtml(existing.text)}</p>`,
-      `<p>Proposed · ${escapeHtml(candidate.text)}</p>`,
-      actions.join(""),
-    ].join("");
-  }
-
   const selected = tourDrafts.filter(
     (candidate) => candidate.selected && candidate.text,
   );
   return [
-    "<h3>Review the extracted memories.</h3>",
-    '<p class="tiny">Select facts to add or update. Existing entries stay until you delete them.</p>',
+    "<h3>Review the suggested memories.</h3>",
+    '<p class="tiny">Select facts to save. Existing entries stay until you delete them.</p>',
     draftCards(tourDrafts),
     `<div class="route">${selected.length} selected · ${sourceAssistant}</div>`,
     collectionControls("write"),
@@ -1415,7 +1338,6 @@ function vaultStep() {
 }
 
 function previousStep() {
-  pendingConflicts = [];
   goToStep(tourStep - 1);
 }
 
@@ -1432,10 +1354,7 @@ function renderNavigation() {
     tourStep === 0 ? "<span></span>" : buttonMarkup("← Back", "previousStep()");
   const nextStep = (tourStep + 1) % tourSteps.length;
   const action = tourStep === 2 ? "saveTourDrafts()" : `goToStep(${nextStep})`;
-  const reviewingConflict = tourStep === 2 && pendingConflicts.length > 0;
-  const next = reviewingConflict
-    ? ""
-    : buttonMarkup(labels[tourStep], action, "primary");
+  const next = buttonMarkup(labels[tourStep], action, "primary");
   elementById("moves").innerHTML = back + next;
 }
 
@@ -1656,7 +1575,6 @@ function resetDemo() {
   contextQuery = "";
   customConversation = "";
   collectionFilter = -1;
-  pendingConflicts = [];
   memoryEnabled = true;
   sourceAssistant = "GPT";
   destinationAssistant = "Claude";

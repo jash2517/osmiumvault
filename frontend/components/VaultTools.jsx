@@ -175,17 +175,117 @@ export default function VaultTools({
   const collectionNames = new Map(
     collections.map((collection) => [collection.id, collection.name]),
   );
+  function renderRecords(records) {
+    return (
+      <div className="vault-records">
+        {records.map((key) => (
+          <article className="vault-record" key={key.id}>
+            <div className="vault-record-head">
+              <div>
+                <h3>{key.name}</h3>
+                <span className="account-note">
+                  {key.oauthClientId ? "OAuth connection" : "API key"}
+                </span>
+              </div>
+              <span className="vault-badge">
+                {key.revokedAt ? "Revoked" : "Active"}
+              </span>
+            </div>
+            {key.revokedAt ? (
+              <p className="account-note">
+                This tool can no longer access the vault.
+              </p>
+            ) : key.grants.length ? (
+              <ul className="vault-grants" aria-label="Collection permissions">
+                {key.grants.map((grant) => (
+                  <li key={grant.collectionId}>
+                    <strong>
+                      {collectionNames.get(grant.collectionId) ??
+                        "Unavailable collection"}
+                    </strong>{" "}
+                    <span>{levels[grant.access]}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="account-note">No collection access</p>
+            )}
+            {!key.revokedAt && (
+              <div className="vault-actions">
+                <button
+                  disabled={controlsDisabled}
+                  onClick={() => beginDraft(key)}
+                >
+                  Edit permissions
+                </button>
+                {!key.oauthClientId && (
+                  <button
+                    disabled={controlsDisabled}
+                    onClick={() => setConfirmation({ key, action: "rotate" })}
+                  >
+                    Rotate key
+                  </button>
+                )}
+                <button
+                  className="vault-danger"
+                  disabled={controlsDisabled}
+                  onClick={() => setConfirmation({ key, action: "revoke" })}
+                >
+                  Revoke access
+                </button>
+              </div>
+            )}
+            {confirmation?.key.id === key.id && (
+              <div className="vault-inset">
+                <h3>
+                  {confirmation.action === "rotate"
+                    ? "Replace this API key?"
+                    : "Revoke this tool’s access?"}
+                </h3>
+                <p className="account-note">
+                  The current credential will stop working immediately.
+                </p>
+                <div className="vault-actions">
+                  <button
+                    className="vault-danger"
+                    disabled={locked}
+                    onClick={confirmAction}
+                  >
+                    {confirmation.action === "rotate"
+                      ? "Confirm rotation"
+                      : "Confirm revocation"}
+                  </button>
+                  <button
+                    disabled={locked}
+                    onClick={() => setConfirmation(null)}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+          </article>
+        ))}
+      </div>
+    );
+  }
+
+  const oauthConnections = keys?.filter((key) => key.oauthClientId) ?? [];
+  const manualKeys = keys?.filter((key) => !key.oauthClientId) ?? [];
   return (
     <section className="vault-panel" aria-labelledby="vault-tools-title">
+      <h2 id="vault-tools-title">Connected tools</h2>
       <McpSetup />
-      <div className="vault-section-head">
-        <div>
-          <h2 id="vault-tools-title">Connected tools</h2>
-          <p className="account-note">
-            Issue a key per tool and choose which collections it can read or
-            change.
-          </p>
-        </div>
+      <h3>OAuth connections</h3>
+      {keys && !oauthConnections.length && (
+        <p className="account-note">No OAuth connections yet.</p>
+      )}
+      {renderRecords(oauthConnections)}
+      <details className="vault-inset advanced-tool-setup">
+        <summary>Advanced setup</summary>
+        <p className="account-note">
+          Create and manage scoped API keys for local agents and custom clients.
+        </p>
         <button
           className="primary"
           disabled={controlsDisabled || !keys}
@@ -193,7 +293,12 @@ export default function VaultTools({
         >
           Create API key
         </button>
-      </div>
+        <McpSetup manual />
+        {keys && !manualKeys.length && (
+          <p className="account-note">No API keys yet.</p>
+        )}
+        {renderRecords(manualKeys)}
+      </details>
       {feedback && (
         <p
           className={feedback.error ? "account-error" : "account-note"}
@@ -295,102 +400,6 @@ export default function VaultTools({
           Retry
         </button>
       )}
-      {keys?.length === 0 && (
-        <p className="vault-inset account-note">
-          No tools connected yet. Create a scoped key to connect your first
-          tool.
-        </p>
-      )}
-      <div className="vault-records">
-        {keys?.map((key) => (
-          <article className="vault-record" key={key.id}>
-            <div className="vault-record-head">
-              <div>
-                <h3>{key.name}</h3>
-                <span className="account-note">
-                  {key.oauthClientId ? "OAuth connection" : "API key"}
-                </span>
-              </div>
-              <span className="vault-badge">
-                {key.revokedAt ? "Revoked" : "Active"}
-              </span>
-            </div>
-            {key.revokedAt ? (
-              <p className="account-note">
-                This tool can no longer access the vault.
-              </p>
-            ) : key.grants.length ? (
-              <ul className="vault-grants" aria-label="Collection permissions">
-                {key.grants.map((grant) => (
-                  <li key={grant.collectionId}>
-                    <strong>
-                      {collectionNames.get(grant.collectionId) ??
-                        "Unavailable collection"}
-                    </strong>{" "}
-                    <span>{levels[grant.access]}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="account-note">No collection access</p>
-            )}
-            {!key.revokedAt && (
-              <div className="vault-actions">
-                <button
-                  disabled={controlsDisabled}
-                  onClick={() => beginDraft(key)}
-                >
-                  Edit permissions
-                </button>
-                {!key.oauthClientId && (
-                  <button
-                    disabled={controlsDisabled}
-                    onClick={() => setConfirmation({ key, action: "rotate" })}
-                  >
-                    Rotate key
-                  </button>
-                )}
-                <button
-                  className="vault-danger"
-                  disabled={controlsDisabled}
-                  onClick={() => setConfirmation({ key, action: "revoke" })}
-                >
-                  Revoke access
-                </button>
-              </div>
-            )}
-            {confirmation?.key.id === key.id && (
-              <div className="vault-inset">
-                <h3>
-                  {confirmation.action === "rotate"
-                    ? "Replace this API key?"
-                    : "Revoke this tool’s access?"}
-                </h3>
-                <p className="account-note">
-                  The current credential will stop working immediately.
-                </p>
-                <div className="vault-actions">
-                  <button
-                    className="vault-danger"
-                    disabled={locked}
-                    onClick={confirmAction}
-                  >
-                    {confirmation.action === "rotate"
-                      ? "Confirm rotation"
-                      : "Confirm revocation"}
-                  </button>
-                  <button
-                    disabled={locked}
-                    onClick={() => setConfirmation(null)}
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </div>
-            )}
-          </article>
-        ))}
-      </div>
     </section>
   );
 }

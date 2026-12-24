@@ -13,7 +13,7 @@ The interactive examples share [public/demo.js](public/demo.js) so the exported 
 | Initial data | `resetDemo` | Builds sample records from the scenarios and sets each assistant's collection access. |
 | Cube | `renderCube`, `alignLaser` | Chooses the active layer, moves each slab, then measures the engraving to position the label. |
 | Capture | `createDrafts`, `saveStoryDrafts` | Makes editable copies of the study assistant facts and saves approved changes. |
-| Sandbox | `renderTour`, `saveTourDrafts`, `resolveConflict` | Displays one of six steps, checks permissions, skips duplicates and asks about conflicting changes. |
+| Sandbox | `renderTour`, `saveTourDrafts` | Displays one of six steps, checks permissions, and skips duplicates. |
 | Recall | `readableMemories`, `runComparison` | Filters by assistant access and displays the scripted comparison. |
 | Vault | `renderWorkspace`, `editMemory`, `downloadMemories` | Shows the selected tab, records revisions and exports active memories. |
 

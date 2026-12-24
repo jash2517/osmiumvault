@@ -79,28 +79,18 @@ export function graph(entries: Summary[]) {
 
 export function hygiene(entries: Summary[], staleDays: number, now = Date.now()) {
   const duplicates = new Map<string, string[]>();
-  const revisions = new Map<string, Map<string, string[]>>();
   const stale = [];
   const cutoff = now - staleDays * 86400000;
   for (const entry of entries) {
     const content = normalized(entry.content);
-    const title = normalized(entry.title);
     const fingerprint = JSON.stringify([entry.collectionId, content]);
     const group = duplicates.get(fingerprint) ?? [];
     group.push(entry.id);
     duplicates.set(fingerprint, group);
-    const topic = JSON.stringify([entry.collectionId, title]);
-    const variants = revisions.get(topic) ?? new Map<string, string[]>();
-    const matches = variants.get(content) ?? [];
-    matches.push(entry.id);
-    variants.set(content, matches);
-    revisions.set(topic, variants);
     if (new Date(entry.updatedAt).getTime() < cutoff) stale.push({ memoryId: entry.id, updatedAt: entry.updatedAt });
   }
   return {
     duplicates: [...duplicates.values()].filter(group => group.length > 1).map(memoryIds => ({ memoryIds })),
-    possibleConflicts: [...revisions.values()].filter(group => group.size > 1)
-      .map(group => ({ memoryIds: [...group.values()].flat() })),
     stale
   };
 }

@@ -37,7 +37,7 @@ export default function GoogleSignIn({ onCredential, busy }) {
         },
       });
       identity.renderButton(container, {
-        theme: "filled_black",
+        theme: "outline",
         size: "large",
         text: "continue_with",
       });

@@ -17,7 +17,6 @@ import { useRouter } from "next/router";
 import AccountLayout from "../../components/AccountLayout";
 import MemoryEditor from "../../components/MemoryEditor";
 import VaultActivity from "../../components/VaultActivity";
-import VaultInbox from "../../components/VaultInbox";
 import VaultTools from "../../components/VaultTools";
 import {
   clearSession,
@@ -38,7 +37,7 @@ const navigation = [
       "Projects",
     ],
   ],
-  ["Review", ["Review inbox", "Memory health", "Weekly digest"]],
+  ["Review", ["Memory health", "Weekly digest"]],
   ["Access", ["Connected tools", "Audit log", "Getting started"]],
   ["Account", ["Import", "Export", "Settings"]],
 ];
@@ -326,7 +325,7 @@ export default function VaultPage() {
   );
 
   return (
-    <AccountLayout title="My vault" action={action}>
+    <AccountLayout title="My vault" action={action} variant="workspace">
       <section
         className="vault-feed"
         data-density={preferences.density}
@@ -334,7 +333,11 @@ export default function VaultPage() {
       >
         <div className="workspace-header">
           <h1>My vault</h1>
-          {view.user && <p className="vault-owner">{view.user.email}</p>}
+          {view.user && (
+            <p className="vault-owner" title={view.user.email}>
+              {view.user.email}
+            </p>
+          )}
         </div>
         {feedback && (
           <p
@@ -441,17 +444,28 @@ export default function VaultPage() {
                 {section === "Audit log" && (
                   <VaultActivity onUnauthorized={onUnauthorized} />
                 )}
-                {section === "Review inbox" && (
-                  <VaultInbox
-                    collections={collections}
-                    locked={busy || signingOut}
-                    setLocked={setBusy}
-                    onUnauthorized={onUnauthorized}
-                  />
-                )}
                 {["Memories", "Advanced search"].includes(section) && (
                   <div className="vault-panel vault-memory-panel">
-                    {section === "Advanced search" && <h2>Advanced search</h2>}
+                    <div className="memory-page-header">
+                      <h2>
+                        {section === "Advanced search"
+                          ? "Advanced search"
+                          : "Memories"}
+                      </h2>
+                      <button
+                        type="button"
+                        className="primary"
+                        disabled={
+                          busy || signingOut || Boolean(editor || pendingDelete)
+                        }
+                        onClick={() => {
+                          setFeedback(null);
+                          setEditor({ mode: "create" });
+                        }}
+                      >
+                        New memory
+                      </button>
+                    </div>
                     <div className="vault-toolbar">
                       <form
                         className="vault-search"
@@ -462,6 +476,7 @@ export default function VaultPage() {
                         <input
                           id="memory-search"
                           type="search"
+                          placeholder="Search titles, notes, and tags"
                           value={search}
                           onChange={(event) => setSearch(event.target.value)}
                           maxLength={500}
@@ -606,19 +621,6 @@ export default function VaultPage() {
                           </button>
                         )}
                       </form>
-                      <button
-                        type="button"
-                        className="primary"
-                        disabled={
-                          busy || signingOut || Boolean(editor || pendingDelete)
-                        }
-                        onClick={() => {
-                          setFeedback(null);
-                          setEditor({ mode: "create" });
-                        }}
-                      >
-                        New memory
-                      </button>
                     </div>
                     {editor && (
                       <MemoryEditor

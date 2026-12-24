@@ -83,61 +83,91 @@ export default function AuthForm({ signup = false }) {
   }
 
   return (
-    <AccountLayout title={title}>
-      <section className="account-panel">
-        <h1>{title}</h1>
-        {connectorSignIn && (
-          <p className="account-note">
-            Sign in to review the connector’s collection access.
-          </p>
-        )}
-        <form onSubmit={submit}>
-          <label>
-            Email
-            <input
-              name="email"
-              type="email"
-              autoComplete="email"
-              required
-              maxLength={254}
-            />
-          </label>
-          <label>
-            Password
-            <input
-              name="password"
-              type="password"
-              required
-              minLength={8}
-              maxLength={128}
-              autoComplete={signup ? "new-password" : "current-password"}
-            />
-          </label>
-          {signup && (
-            <p className="account-note">Use at least eight characters.</p>
+    <AccountLayout title={title} variant="auth">
+      <div className="auth-layout">
+        <aside className="auth-story" aria-label="About OsmiumVault">
+          <div className="auth-story-copy">
+            <h2>Pick up where you left off.</h2>
+            <p>
+              Save a project decision in one AI assistant and find it in the
+              next. Your memories live in one private vault.
+            </p>
+          </div>
+          <figure className="auth-example">
+            <figcaption>Example memory</figcaption>
+            <blockquote>Use PostgreSQL for the project database.</blockquote>
+            <div>
+              <span>Saved in Codex</span>
+              <span aria-hidden="true">→</span>
+              <span>Recalled in Antigravity</span>
+            </div>
+          </figure>
+        </aside>
+        <section className="account-panel auth-panel">
+          <h1>{title}</h1>
+          {!connectorSignIn && (
+            <p className="auth-description">
+              {signup
+                ? "Create a private space for the context you share with AI."
+                : "Use your account to open your saved memories."}
+            </p>
           )}
-          <button className="primary" disabled={busy}>
-            {busy ? "Please wait…" : signup ? "Create account" : "Sign in"}
-          </button>
-        </form>
-        {error && (
-          <p className="account-error" role="alert">
-            {error}
+          {connectorSignIn && (
+            <p className="account-note">
+              Sign in to review the connector’s collection access.
+            </p>
+          )}
+          <form onSubmit={submit}>
+            <label>
+              Email
+              <input
+                name="email"
+                type="email"
+                autoComplete="email"
+                required
+                maxLength={254}
+              />
+            </label>
+            <label>
+              Password
+              <input
+                name="password"
+                type="password"
+                required
+                minLength={8}
+                maxLength={128}
+                autoComplete={signup ? "new-password" : "current-password"}
+              />
+            </label>
+            {signup && (
+              <p className="account-note">Use at least eight characters.</p>
+            )}
+            <button className="primary" disabled={busy}>
+              {busy ? "Please wait…" : signup ? "Create account" : "Sign in"}
+            </button>
+          </form>
+          {error && (
+            <p className="account-error" role="alert">
+              {error}
+            </p>
+          )}
+          {notice && (
+            <p className="account-note" role="status">
+              {notice}
+            </p>
+          )}
+          <div className="auth-divider">
+            <span>or</span>
+          </div>
+          <GoogleSignIn onCredential={googleSignIn} busy={busy} />
+          <p className="account-note">
+            {signup ? "Already have an account? " : "New to OsmiumVault? "}
+            <Link href={alternateHref}>
+              {signup ? "Sign in" : "Create an account"}
+            </Link>
           </p>
-        )}
-        {notice && (
-          <p className="account-note" role="status">
-            {notice}
-          </p>
-        )}
-        <GoogleSignIn onCredential={googleSignIn} busy={busy} />
-        <p className="account-note">
-          {signup ? "Already have an account? " : "New to OsmiumVault? "}
-          <Link href={alternateHref}>
-            {signup ? "Sign in" : "Create an account"}
-          </Link>
-        </p>
-      </section>
+        </section>
+      </div>
     </AccountLayout>
   );
 }

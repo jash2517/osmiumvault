@@ -21,12 +21,13 @@ function describeAction(action) {
 
 export default function VaultActivity({ onUnauthorized }) {
   const [view, setView] = useState(null);
+  const [mode, setMode] = useState("important");
   const [cursor, setCursor] = useState("");
   const [revision, setRevision] = useState(0);
 
   useEffect(() => {
     let active = true;
-    const params = new URLSearchParams({ limit: pageSize + 1 });
+    const params = new URLSearchParams({ limit: pageSize + 1, view: mode });
     if (cursor) params.set("before", cursor);
     privateRequest(`/audit?${params}`)
       .then((events) => {
@@ -44,7 +45,7 @@ export default function VaultActivity({ onUnauthorized }) {
     return () => {
       active = false;
     };
-  }, [cursor, onUnauthorized, revision]);
+  }, [cursor, mode, onUnauthorized, revision]);
 
   function navigate(next) {
     setView(null);
@@ -58,12 +59,29 @@ export default function VaultActivity({ onUnauthorized }) {
         <div>
           <h2 id="vault-activity-title">Audit log</h2>
           <p className="account-note">
-            See which tool acted, what it did, and when.
+            Important activity includes vault changes, permission updates, and
+            connected tool access.
           </p>
         </div>
-        <button disabled={!view} onClick={() => navigate("")}>
-          Refresh activity
-        </button>
+        <div className="vault-actions">
+          <label>
+            Show
+            <select
+              aria-label="Audit activity view"
+              value={mode}
+              onChange={(event) => {
+                setMode(event.target.value);
+                navigate("");
+              }}
+            >
+              <option value="important">Important activity</option>
+              <option value="all">All activity</option>
+            </select>
+          </label>
+          <button disabled={!view} onClick={() => navigate("")}>
+            Refresh activity
+          </button>
+        </div>
       </div>
       {!view && <p role="status">Loading activity…</p>}
       {view?.error && (
@@ -72,7 +90,9 @@ export default function VaultActivity({ onUnauthorized }) {
         </p>
       )}
       {view?.events?.length === 0 && (
-        <p className="vault-inset account-note">No activity recorded yet.</p>
+        <p className="vault-inset account-note">
+          No activity matches this view.
+        </p>
       )}
       <ol className="vault-records vault-events">
         {view?.events?.map((event) => (

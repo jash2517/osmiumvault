@@ -32,20 +32,13 @@ test("Keep disconnected memories visible without spurious edges", () => {
   assert.deepEqual(result.links, []);
 });
 
-test("Recognize formatting-only duplicates without conflict warnings", () => {
+test("Recognize formatting-only duplicates", () => {
   const report = hygiene([first, { ...second, content: " USE   rust " }], 30, now);
   assert.deepEqual(report.duplicates, [{ memoryIds: [id, other] }]);
-  assert.deepEqual(report.possibleConflicts, []);
 });
 
 test("Isolate duplicate detection by collection", () => {
   const report = hygiene([first, { ...second, collectionId: other }], 30, now);
-  assert.deepEqual(report.duplicates, []);
-});
-
-test("Report competing contents for the same normalized topic", () => {
-  const report = hygiene([first, { ...second, title: " LANGUAGE ", content: "Use Go" }], 30, now);
-  assert.deepEqual(report.possibleConflicts, [{ memoryIds: [id, other] }]);
   assert.deepEqual(report.duplicates, []);
 });
 

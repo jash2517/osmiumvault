@@ -94,7 +94,7 @@ function Constellation({ graph, onUnauthorized }) {
   const [status, setStatus] = useState("");
   const [zoom, setZoom] = useState(1);
   const columns = Math.max(1, Math.ceil(Math.sqrt(graph.nodes.length)));
-  const width = Math.max(520, columns * 145 + 80);
+  const width = Math.max(272, columns * 145 + 64);
   const height = Math.max(
     360,
     Math.ceil(graph.nodes.length / columns) * 116 + 90,
@@ -103,8 +103,14 @@ function Constellation({ graph, onUnauthorized }) {
     graph.nodes.map((node, index) => [
       node.id,
       {
-        x: 95 + (index % columns) * 145 + Math.sin(index * 2) * 18,
-        y: 85 + Math.floor(index / columns) * 116 + Math.cos(index * 3) * 22,
+        x:
+          columns === 1
+            ? width / 2
+            : 91 + (index % columns) * 145 + Math.sin(index * 2) * 18,
+        y:
+          graph.nodes.length === 1
+            ? height / 2
+            : 85 + Math.floor(index / columns) * 116 + Math.cos(index * 3) * 22,
       },
     ]),
   );
@@ -150,7 +156,9 @@ function Constellation({ graph, onUnauthorized }) {
     <div className="memory-network">
       <div className="network-toolbar">
         <span>
-          {graph.nodes.length} memories · {links.length} connections
+          {graph.nodes.length}{" "}
+          {graph.nodes.length === 1 ? "memory" : "memories"} · {links.length}{" "}
+          {links.length === 1 ? "connection" : "connections"}
         </span>
         <label>
           Zoom{" "}
@@ -213,7 +221,14 @@ function Constellation({ graph, onUnauthorized }) {
                 title={node.title}
                 onClick={() => selectMemory(node.id)}
               >
-                <span aria-hidden="true" className="network-bulb" />
+                <img
+                  className="network-bulb"
+                  src="/memory-bulb.webp"
+                  alt=""
+                  width="31"
+                  height="51"
+                  draggable={false}
+                />
                 <span className="network-label">{node.title}</span>
               </button>
             );

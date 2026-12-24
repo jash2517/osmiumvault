@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { privateRequest } from "../lib/vault-session";
 import { Resource } from "./VaultWorkspace";
 import McpSetup from "./McpSetup";
@@ -312,7 +312,6 @@ export function Settings({
       </form>
       <div className="vault-actions">
         <button onClick={() => go("Connected tools")}>Manage API keys</button>
-        <button onClick={() => go("Review inbox")}>OpenAI settings</button>
         <button onClick={() => go("Getting started")}>Setup guide</button>
       </div>
       <details className="vault-record danger-zone">
@@ -343,149 +342,50 @@ export function Settings({
   );
 }
 
-export function ImportPanel({
-  collections,
-  preferences,
-  runMutation,
-  busy,
-  refresh,
-  go,
-  onUnauthorized,
-}) {
-  const [vendor, setVendor] = useState("json");
-  const requestId = useRef(null);
-  const native = vendor === "json";
+export function ImportPanel({ busy, runMutation, refresh }) {
   function upload(event) {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const file = data.get("file");
-    const collectionId = data.get("destination");
+    const file = new FormData(event.currentTarget).get("file");
     runMutation(async () => {
-      if (!file.size || file.size > 16 * 1024 * 1024)
-        throw new Error("Choose a non-empty file up to 16 MiB.");
-      const extension = file.name.split(".").pop().toLowerCase();
-      const path = "/import/" + vendor;
-      requestId.current ??= crypto.randomUUID();
-      const params = { collectionId, requestId: requestId.current };
-      let result;
-      if (extension === "json") {
-        let json;
-        try {
-          json = JSON.parse((await file.text()).replace(/^\uFEFF/, ""));
-        } catch {
-          throw new Error("This file contains invalid JSON.");
-        }
-        result = await privateRequest(path, {
-          method: "POST",
-          body: native ? json : { ...params, exportData: json },
-        });
-      } else if (
-        !native &&
-        (extension === "zip" || (vendor === "gemini" && extension === "html"))
-      ) {
-        result = await privateRequest(
-          path + "?" + new URLSearchParams(params),
-          {
-            method: "POST",
-            body: file,
-            contentType: extension === "zip" ? "application/zip" : "text/html",
-          },
-        );
-      } else throw new Error("Unsupported file for this source.");
+      if (!file || !file.size || file.size > 16 * 1024 * 1024)
+        throw new Error("Choose a non-empty JSON file up to 16 MiB.");
+      let json;
+      try {
+        json = JSON.parse((await file.text()).replace(/^\uFEFF/, ""));
+      } catch {
+        throw new Error("This file contains invalid JSON.");
+      }
+      const result = await privateRequest("/import/json", {
+        method: "POST",
+        body: json,
+      });
       refresh(
-        native
-          ? "Imported " +
-              result.imported +
-              " memories. Skipped " +
-              result.skipped +
-              " existing records."
-          : result.jobs.length +
-              " extraction jobs queued for Review inbox. Text attachments included: " +
-              (result.attachmentsIncluded?.length || 0) +
-              ". Skipped: " +
-              (result.attachmentsSkipped?.length || 0) +
-              ".",
+        `Imported ${result.imported} memories. Skipped ${result.skipped} existing records.`,
       );
     });
   }
+
   return (
     <section className="vault-panel">
       <h2>Import</h2>
-      <form
-        className="memory-editor"
-        onSubmit={upload}
-        onChange={() => {
-          requestId.current = null;
-        }}
-      >
+      <form className="memory-editor" onSubmit={upload}>
         <fieldset disabled={busy}>
-          <label>
-            Import source
-            <select value={vendor} onChange={(e) => setVendor(e.target.value)}>
-              <option value="json">OsmiumVault JSON</option>
-              <option value="chatgpt">ChatGPT</option>
-              <option value="claude">Claude</option>
-              <option value="gemini">Gemini</option>
-            </select>
-          </label>
           <p className="account-note">
-            {native
-              ? "Restore current records directly. Matching collections are reused and revision history is not imported. If OpenAI is enabled, restored memories may be embedded."
-              : "Selected conversations and supported text attachments go to OpenAI using your own key. Review drafts before saving. Images and PDFs are skipped."}
+            Restore an OsmiumVault JSON export with its memories and revision
+            history.
           </p>
-          {!native && (
-            <label>
-              Destination
-              <select
-                required
-                name="destination"
-                defaultValue={preferences.defaultCollection || ""}
-              >
-                <option value="">Choose a collection</option>
-                {collections.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
           <label>
             Export file · 16 MiB maximum
             <input
-              key={vendor}
               name="file"
               type="file"
               required
-              accept={
-                native
-                  ? ".json"
-                  : vendor === "gemini"
-                    ? ".json,.zip,.html"
-                    : ".json,.zip"
-              }
+              accept=".json,application/json"
             />
           </label>
-          {native ? (
-            <button className="primary">Restore JSON</button>
-          ) : (
-            <Resource path="/capture/jobs" onUnauthorized={onUnauthorized}>
-              {(status) =>
-                status.extractionEnabled ? (
-                  <button className="primary" disabled={!collections.length}>
-                    Send for review
-                  </button>
-                ) : (
-                  <p>Enable OpenAI in Review inbox to import conversations.</p>
-                )
-              }
-            </Resource>
-          )}
+          <button className="primary">Restore JSON</button>
         </fieldset>
       </form>
-      <button disabled={busy} onClick={() => go("Review inbox")}>
-        Open review inbox
-      </button>
     </section>
   );
 }

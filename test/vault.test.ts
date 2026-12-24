@@ -1,4 +1,3 @@
-import { ZipFile } from "yazl";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { createHmac } from "node:crypto";
@@ -21,7 +20,7 @@ test("REST and MCP share memory, permissions, search and auditing", async t => {
   await db.exec(`CREATE SCHEMA vault;
     CREATE TABLE vault.provider_owned (label text PRIMARY KEY);
     INSERT INTO vault.provider_owned VALUES ('provider data');`);
-  for (const file of ["001_core.sql", "002_vectors.sql", "003_connections_import.sql", "004_memory_lifecycle.sql", "005_operations.sql", "006_byok.sql", "007_manual_graph.sql"]) {
+  for (const file of ["001_core.sql", "002_vectors.sql", "003_connections_import.sql", "004_memory_lifecycle.sql", "005_operations.sql", "006_byok.sql", "007_manual_graph.sql", "008_keyword_only.sql", "009_remove_byok.sql"]) {
     await db.exec(await readFile(new URL("../migrations/" + file, import.meta.url), "utf8"));
     if (file === "003_connections_import.sql") {
       await db.exec(`INSERT INTO osmiumvault.collections(id,owner_id,name)
@@ -44,8 +43,7 @@ test("REST and MCP share memory, permissions, search and auditing", async t => {
   const first = "11111111-1111-4111-8111-111111111111";
   const second = "22222222-2222-4222-8222-222222222222";
   const pool = { query: db.query.bind(db), connect: async () => ({ query: db.query.bind(db), release() {} }) };
-  const embed = async () => [1, ...Array<number>(1535).fill(0)];
-  const vault = new Vault(pool as never, embed);
+  const vault = new Vault(pool as never);
   const issuer = "https://test.supabase.co/auth/v1";
   const resource = "https://vault.example/mcp";
   const connectorId = "33333333-3333-4333-8333-333333333333";
@@ -81,12 +79,6 @@ test("REST and MCP share memory, permissions, search and auditing", async t => {
         return { client: { id: connectorId, name: "OAuth client" }, user: { id: first } };
       }
     },
-    async capture() {
-      return { suggestions: [
-        { title: "Session decision", content: "JWT is required", tags: ["auth"] },
-        { title: "Credential", content: "password: example-secret", tags: [] }
-      ] };
-    }
   }).listen(0, "127.0.0.1");
   t.after(() => new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())));
   await once(server, "listening");
@@ -125,8 +117,7 @@ test("REST and MCP share memory, permissions, search and auditing", async t => {
     const keywordOnlyVault = new Vault(pool as never);
     assert.equal((await keywordOnlyVault.list({ ownerId: first }, { query: "JWT", limit: 10, offset: 0 }))[0].id, memory.id);
     assert.deepEqual(await keywordOnlyVault.list({ ownerId: first }, { query: "unmatched", limit: 10, offset: 0 }), []);
-    const semantic = await json(await send("/memories?query=unmatched"));
-    assert.equal(semantic[0].id, memory.id);
+    assert.deepEqual(await json(await send("/memories?query=unmatched")), []);
     assert.equal((await send("/memories/" + memory.id, "GET", undefined, second)).status, 404);
     assert.equal((await call("save_memory", {
       collection: privateCollection.id, title: "Private", content: "Cannot save here"
@@ -147,6 +138,13 @@ test("REST and MCP share memory, permissions, search and auditing", async t => {
       event.action === "save_memory" && event.toolName === "Claude Code" && event.memoryIds.includes(memory.id)));
     assert.ok(audit.some((event: { action: string; memoryIds: string[] }) =>
       event.action === "edit_memory_failed" && event.memoryIds.length === 0));
+    const important = await json(await send("/audit?view=important&limit=100"));
+    assert.ok(important.some((event: { action: string }) => event.action === "get_memory"));
+    assert.ok(important.some((event: { action: string }) => event.action === "edit_memory_failed"));
+    assert.ok(important.some((event: { action: string }) => event.action === "save_memory"));
+    assert.ok(important.every((event: { action: string }) => event.action !== "read_audit_log"));
+    const complete = await json(await send("/audit?view=all&limit=100"));
+    assert.ok(complete.some((event: { action: string }) => event.action === "read_audit_log"));
     assert.equal((await json(await send("/export/json"))).memories[0].id, memory.id);
     assert.match(await (await send("/export/md")).text(), /### Session decision/);
     const history = await json(await send("/export/json"));
@@ -175,12 +173,11 @@ test("REST and MCP share memory, permissions, search and auditing", async t => {
     await db.query("UPDATE osmiumvault.memories SET updated_at=now()-interval '180 days' WHERE id=$1", [imported.id]);
     const review = await json(await send("/hygiene", "GET", undefined, second));
     assert.equal(review.duplicates.length, 1);
-    assert.equal(review.possibleConflicts.length, 1);
+    assert.ok(!Object.hasOwn(review, "possibleConflicts"));
     assert.equal(review.stale[0].memoryId, imported.id);
     const narrow = await json(await send("/hygiene?limit=1","GET",undefined,second));
     assert.equal(narrow.scanned,3);
     assert.equal(narrow.stale[0].memoryId,imported.id);
-    assert.ok(Array.isArray(narrow.nearDuplicates));
     const graph = await json(await send("/graph", "GET", undefined, second));
     assert.equal(graph.nodes.length, 3);
     assert.equal(graph.links.length, 0);
@@ -194,9 +191,12 @@ test("REST and MCP share memory, permissions, search and auditing", async t => {
     assert.equal((await send("/graph/links","DELETE",link,second)).status,204);
     assert.equal((await json(await send("/graph","GET",undefined,second))).links.length,0);
     assert.ok(graph.nodes.every((node: object) => !("content" in node)));
-    const preview = await json(await send("/capture/preview", "POST", { chat: "JWT is required" }));
-    assert.equal(preview.suggestions.length, 1);
-    assert.equal((await send("/capture/preview", "POST", { chat: "password: example-secret" })).status, 422);
+    assert.equal((await send("/capture/preview", "POST", {})).status, 404);
+    assert.equal((await send("/capture/queue", "POST", {})).status, 404);
+    assert.equal((await send("/settings/openai", "PUT", {})).status, 404);
+    for (const source of ["chatgpt", "claude", "gemini"]) {
+      assert.equal((await send("/import/" + source, "POST", {})).status, 404);
+    }
 
     const discovery = await json(await fetch(base + "/.well-known/oauth-protected-resource/mcp"));
     assert.equal(discovery.resource, resource);
@@ -241,8 +241,7 @@ test("REST and MCP share memory, permissions, search and auditing", async t => {
     const matches = await json(await send("/memories?projectId=" + firstClass.id + "&tag=Database&type=decision"));
     assert.equal(matches.length,2);
     assert.equal(matches[0].id,firstDraft.id);
-    const pending = await json(await send("/conflicts"));
-    assert.ok(pending.some((item: { firstId: string; secondId: string }) => [item.firstId,item.secondId].includes(secondDraft.id)));
+    assert.equal((await send("/conflicts")).status, 404);
     const related = await json(await send("/memories/" + firstDraft.id + "/related"));
     assert.equal(related[0].id,secondDraft.id);
     const pack = await json(await send("/context","POST",{ query:"storage",projectId:firstClass.id,tokenBudget:256 }));
@@ -262,7 +261,7 @@ test("REST and MCP share memory, permissions, search and auditing", async t => {
     assert.equal((await json(await send("/webhooks")))[0].secret,undefined);
     const deliveryEvents: string[] = [];
     let failOnce = true;
-    const worker = new Worker(pool as never, { embed,webhookDestinations:new Set(["https://hooks.example/osmium"]),
+    const worker = new Worker(pool as never, { webhookDestinations:new Set(["https://hooks.example/osmium"]),
       sendWebhook: async (destination,init) => {
         assert.equal(destination,"https://hooks.example/osmium");
         assert.equal(init?.redirect,"error");
@@ -273,58 +272,11 @@ test("REST and MCP share memory, permissions, search and auditing", async t => {
         deliveryEvents.push(headers.get("Osmium-Event-Id") ?? "");
         if (failOnce) { failOnce=false; return new Response(null,{ status:503 }); }
         return new Response(null,{ status:204 });
-      },
-      capture: async () => ({ suggestions:[{ title:"Tool choice",content:"We decided to use TypeScript",tags:["language"] }] }) });
-    const job = await json(await send("/capture/queue","POST",{ collectionId:project.id,chat:"We decided to use TypeScript",
-      requestId:"worker-test" }),202);
-    assert.equal((await json(await send("/capture/queue","POST",{ collectionId:project.id,chat:"We decided to use TypeScript",
-      requestId:"worker-test" }),202)).id,job.id);
-    const fixtures = {
-      chatgpt:[{current_node:"next",mapping:{next:{message:{author:{role:"user"},content:{parts:["A ChatGPT decision"]}}}}}],
-      claude:[{chat_messages:[{sender:"human",content:[{type:"text",text:"A Claude decision"}]}]}],
-      gemini:[{title:"Prompted A Gemini decision",response:"Gemini response"}]
-    };
-    for (const [source,exportData] of Object.entries(fixtures)) {
-      const result = await json(await send("/import/"+source,"POST",{ collectionId:project.id,requestId:source,exportData }),202);
-      assert.equal(result.jobs.length,1);
-    }
-    const zip = new ZipFile();
-    const html = '<div class="outer-cell"><div>Prompted plan &amp; review<br>Use SQLite</div><script>hidden</script><a href="attachments/notes.txt">Notes</a><a href="attachments/image.png">Image</a></div>';
-    zip.addBuffer(Buffer.from(html),"Takeout/My Activity/Gemini Apps/MyActivity.html");
-    zip.addBuffer(Buffer.from("Document decision: use SQLite"),"Takeout/My Activity/Gemini Apps/attachments/notes.txt");
-    zip.addBuffer(Buffer.from([0,1,2]),"Takeout/My Activity/Gemini Apps/attachments/image.png");
-    const buffers: Buffer[] = [];
-    const zipReady = new Promise<Buffer>((resolve,reject) => {
-      zip.outputStream.on("data",chunk => buffers.push(chunk));
-      zip.outputStream.on("end",() => resolve(Buffer.concat(buffers)));
-      zip.outputStream.on("error",reject);
-    });
-    zip.end();
-    const archive = await zipReady;
-    const upload = (body: Uint8Array | string,type: string,requestId: string) =>
-      fetch(base + "/v1/import/gemini?collectionId=" + project.id + "&requestId=" + requestId,{
-        method:"POST",headers:{ Authorization:"Bearer " + session(first),"Content-Type":type },body
-      });
-    const uploaded = await json(await upload(archive,"application/zip","gemini-archive"),202);
-    assert.equal(uploaded.jobs.length,2);
-    assert.match(uploaded.attachmentsIncluded[0],/notes.txt$/);
-    assert.match(uploaded.attachmentsSkipped[0],/image.png$/);
-    assert.deepEqual((await json(await upload(archive,"application/zip","gemini-archive"),202)).jobs,uploaded.jobs);
-    assert.equal((await upload("broken","application/zip","bad-zip")).status,422);
-    assert.equal((await json(await upload(html,"text/html","gemini-html"),202)).jobs.length,1);
-    const stored = await db.query("SELECT payload FROM osmiumvault.jobs WHERE id=$1",[uploaded.jobs[0].id]);
-    assert.match(stored.rows[0].payload.chat,/plan & review/);
-    assert.doesNotMatch(stored.rows[0].payload.chat,/hidden/);
+      } });
     await worker.schedule();
     let iterations = 0;
     while (iterations++<70 && await worker.step()) {}
     assert.ok(iterations<70);
-    const inbox = await json(await send("/capture/inbox"));
-    assert.equal(inbox.length,7);
-    const accepted = await json(await send("/capture/inbox/" + inbox[0].id,"POST",{ decision:"accept" }));
-    assert.equal(accepted.type,"decision");
-    assert.equal(await worker.step(),true);
-    while (await worker.step()) {}
     assert.ok(deliveryEvents.length >= 1);
     await db.query("UPDATE osmiumvault.jobs SET available_at=now() WHERE kind='webhook' AND status='queued'");
     while (await worker.step()) {}
@@ -332,7 +284,7 @@ test("REST and MCP share memory, permissions, search and auditing", async t => {
     assert.equal((await send("/webhooks/" + subscription.id,"DELETE")).status,204);
     const reports = await json(await send("/reports"));
     assert.ok(reports.some((entry: { kind:string }) => entry.kind==="hygiene"));
-    for (const item of [firstDraft,secondDraft,accepted]) {
+    for (const item of [firstDraft,secondDraft]) {
       assert.equal((await send("/memories/" + item.id,"DELETE")).status,204);
     }
     assert.equal((await send("/projects/" + firstClass.id,"DELETE")).status,204);
@@ -353,7 +305,7 @@ test("REST and MCP share memory, permissions, search and auditing", async t => {
     assert.equal(cliSave.capturedBy,key.id);
     assert.equal((await json(await send("/memories?toolId=" + key.id))).length,2);
     assert.equal((await send("/memories/" + cliSave.id,"DELETE")).status,204);
-    const quota = new Vault(pool as never,undefined,{ requestsPerDay:1 });
+    const quota = new Vault(pool as never, { requestsPerDay: 1 });
     const isolated = { ownerId:"55555555-5555-4555-8555-555555555555" };
     await quota.accountRequest(isolated);
     await assert.rejects(() => quota.accountRequest(isolated),/Daily vault request limit/);

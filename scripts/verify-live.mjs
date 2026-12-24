@@ -1,19 +1,13 @@
 import {readFile} from "node:fs/promises";
 import {resolve} from "node:path";
 import assert from "node:assert/strict";
-import { setTimeout as delay } from "node:timers/promises";
 import { randomUUID } from "node:crypto";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import pg from "pg";
 
-const { LIVE_BASE_URL, LIVE_TEST_EMAIL, LIVE_TEST_PASSWORD, LIVE_VERIFY_EMBEDDING, DATABASE_URL } = process.env;
+const { LIVE_BASE_URL, LIVE_TEST_EMAIL, LIVE_TEST_PASSWORD } = process.env;
 if (!LIVE_BASE_URL || !LIVE_TEST_EMAIL || !LIVE_TEST_PASSWORD) {
   console.error("Configure LIVE_BASE_URL, LIVE_TEST_EMAIL, and LIVE_TEST_PASSWORD for a sandbox account.");
-  process.exit(2);
-}
-if (LIVE_VERIFY_EMBEDDING === "1" && !DATABASE_URL) {
-  console.error("DATABASE_URL must point to the test backend database when checking persisted embeddings.");
   process.exit(2);
 }
 if (!URL.canParse(LIVE_BASE_URL)) throw new Error("Set LIVE_BASE_URL to the backend origin on its own line");
@@ -38,7 +32,6 @@ const session = login.session?.access_token;
 assert.ok(session, "Hosted login must issue an access token");
 const api = (path, method, body) => request("/v1/" + path, method, session, body);
 const suffix = randomUUID();
-const semanticQuery = "An automobile is parked next to the home.";
 const lexicalQuery = "Motorway orchard";
 const client = new Client({ name: "osmiumvault-live-verification", version: "0.1.0" });
 const profile = process.env.LIVE_PLUGIN_PROFILE;
@@ -50,10 +43,6 @@ async function installedServer(file) {
 }
 let project, key, savedId;
 try {
-  const settings = await api("capture/jobs");
-  if (settings.extractionEnabled && LIVE_VERIFY_EMBEDDING !== "1") {
-    throw new Error("Use an AI-off sandbox or explicitly opt in to paid embedding verification");
-  }
   project = await api("collections", "POST", { name: "Smoke " + suffix });
   key = await api("tool-keys", "POST", { name: "Smoke verification", grants: [{ collectionId: project.id, access: "write" }] });
   if (profile) {
@@ -118,7 +107,7 @@ try {
       await card.locator("summary").click();
       await card.getByText(saved.content, {exact:true}).waitFor();
       await click("Graph");
-      await page.locator(".vault-orbit h3").filter({hasText:title}).waitFor();
+      await page.locator(".network-node").filter({hasText:title}).waitFor();
       await click("Timeline");
       await card.waitFor();
       await click("Sign out");
@@ -130,29 +119,7 @@ try {
   }
   const audit = await api("audit");
   assert.ok(audit.some(event => event.keyId === key.id && event.memoryIds.includes(savedId)));
-  if (LIVE_VERIFY_EMBEDDING === "1") {
-    const pool = new pg.Pool({ connectionString: DATABASE_URL, connectionTimeoutMillis: 5000 });
-    try {
-      let present = false;
-      const deadline = Date.now()+45000;
-      while (!present && Date.now()<deadline) {
-        const { rows } = await pool.query(`SELECT embedding IS NOT NULL AS present,
-          search_document @@ websearch_to_tsquery('english',$2) AS semantic_query_has_lexical_match
-          FROM osmiumvault.memories WHERE id=$1`,[savedId,semanticQuery]);
-        present = rows[0]?.present === true;
-        assert.equal(rows[0]?.semantic_query_has_lexical_match, false, "Paraphrase must not match the keyword branch");
-        if (!present) await delay(1000);
-      }
-      assert.ok(present,"Expected the background worker to persist an embedding within 45 seconds");
-      const search = query => api("memories?" + new URLSearchParams({ query, collectionId: project.id }));
-      assert.ok((await search(lexicalQuery)).some(memory => memory.id === savedId), "Hybrid search must find the keyword query");
-      assert.ok((await search(semanticQuery)).some(memory => memory.id === savedId), "Hybrid search must find the paraphrase using the persisted embedding");
-    } finally {
-      await pool.end();
-    }
-  }
-  console.log("Live email login, MCP save and recall, REST retrieval and audit passed" +
-    (LIVE_VERIFY_EMBEDDING === "1" ? ", including embedding persistence and keyword and semantic retrieval." : "."));
+  console.log("Live email login, MCP save and recall, REST retrieval and audit passed.");
 } finally {
   const cleanup = [() => client.close()];
   for (const {reader,grant} of readers) cleanup.push(()=>reader.close(),()=>api("tool-keys/"+grant.id,"DELETE"));

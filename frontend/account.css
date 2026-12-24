@@ -358,35 +358,6 @@
   text-decoration: underline;
 }
 
-.capture-review-head {
-  margin-top: 24px;
-  align-items: center;
-}
-
-.capture-review-head h3 {
-  margin: 0;
-  font-size: 25px;
-}
-
-.capture-job-list {
-  list-style: none;
-  padding: 0;
-  margin-bottom: 0;
-}
-
-.capture-job-list li {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 8px;
-  border-top: 1px solid var(--line);
-  padding-block: 8px;
-}
-
-.capture-draft p {
-  white-space: pre-wrap;
-}
-
 @media (max-width: 480px) {
   header:has(.account-nav) nav {
     gap: 4px;

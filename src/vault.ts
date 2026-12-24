@@ -1,4 +1,3 @@
-import type { AccountAI } from "./byok.js";
 import { createHash, randomBytes } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import type { z } from "zod";
@@ -28,10 +27,8 @@ function excerpt(content: string, limit: number) {
 const keyHash = (key: string) => createHash("sha256").update(key).digest("hex");
 
 export class Vault {
-  private readonly queryVectors = new Map<string, { value: string; expires: number }>();
   private readonly hotSearches = new Map<string, { expires: number; rows: StoredMemory[] }>();
-  constructor(private pool: Pool, private embed?: (text: string) => Promise<number[]>,
-    private options: { ai?: AccountAI; asyncEmbedding?: boolean; requestsPerDay?: number } = {}) {}
+  constructor(private pool: Pool, private options: { requestsPerDay?: number } = {}) {}
 
   async toolActor(token: string): Promise<Actor> {
     if (!/^ovk_[A-Za-z0-9_-]{43}$/.test(token)) throw new Problem(401, "Invalid tool key");
@@ -124,29 +121,6 @@ export class Vault {
     return rows[0];
   }
 
-  private async vector(data: string, embed = this.embed) {
-    if (!embed) return null;
-    try {
-      const values = await embed(data);
-      if (values.length !== 1536 || !values.every(Number.isFinite)) return null;
-      return JSON.stringify(values);
-    } catch {
-      return null;
-    }
-  }
-
-  private async vectorNamespace(db: PoolClient) {
-    const { rows } = await db.query<{ name: string }>(`SELECT quote_ident(n.nspname) AS name
-      FROM pg_extension e JOIN pg_namespace n ON n.oid=e.extnamespace WHERE e.extname='vector'`);
-    return rows[0]?.name;
-  }
-
-  private async setVector(db: PoolClient, id: string, data: StoredMemory) {
-    if (!this.embed || this.options.asyncEmbedding) return;
-    const value = await this.vector(`${data.title}\n${data.tags.join(", ")}\n${data.content}`);
-    const schema = await this.vectorNamespace(db);
-    if (schema) await db.query(`UPDATE osmiumvault.memories SET embedding=$2::${schema}.vector WHERE id=$1`, [id, value]);
-  }
 
   async save(actor: Actor, data: Memory) {
     return this.saveInCollection(actor, data, data.collectionId, false);
@@ -177,8 +151,6 @@ export class Vault {
       [actor.ownerId, data.collectionId, title, data.content, data.tags, data.projectId ?? null,
         data.type ?? "fact", summary, data.pinned ?? false, data.importance ?? 0, data.expiresAt ?? null, actor.keyId ?? null]
     );
-    await this.setVector(db, saved.id, saved);
-    await this.flagConflicts(db, actor, saved.id);
     await this.audit(db, actor, action, [saved.id]);
     return saved;
   }
@@ -202,13 +174,6 @@ export class Vault {
       [current.id, data.collectionId, data.projectId, data.title, data.content, data.tags, data.summary,
         data.type, data.pinned, data.importance, data.expiresAt, data.archivedAt]
     );
-    if (data.title !== current.title || data.content !== current.content || data.tags !== current.tags) {
-      await db.query("UPDATE osmiumvault.memories SET embedding=NULL WHERE id=$1", [current.id]);
-      await this.setVector(db, current.id, saved);
-    }
-    if (action === "edit_memory" || action === "undo_memory" || action === "merge_memory" || action === "restore_memory") {
-      await this.flagConflicts(db, actor, current.id);
-    }
     await this.audit(db, actor, action, [current.id]);
     return saved;
   }
@@ -267,50 +232,9 @@ export class Vault {
       const tags = [...new Set([...target.tags, ...source.tags])];
       if (content.length > 24000 || tags.length > 20) throw new Problem(409, "Merged memory exceeds content or tag limits");
       await this.writeMemory(db, actor, source, { ...source, archivedAt: new Date() }, "archive_merged_memory");
-      await db.query("UPDATE osmiumvault.memory_conflicts SET status='resolved' WHERE owner_id=$1 AND status='open' AND (first_id=$2 OR second_id=$2)",
-        [actor.ownerId, sourceId]);
       return this.writeMemory(db, actor, target, { ...target, content, tags,
         summary: excerpt(content, 400), pinned: target.pinned || source.pinned,
         importance: Math.max(target.importance ?? 0, source.importance ?? 0) }, "merge_memory");
-    });
-  }
-
-  private async flagConflicts(db: PoolClient, actor: Actor, id: string | string[]) {
-    await db.query(`INSERT INTO osmiumvault.memory_conflicts(owner_id,first_id,second_id,first_revision,second_revision)
-      SELECT a.owner_id,least(a.id,b.id),greatest(a.id,b.id),
-        CASE WHEN a.id<b.id THEN a.revision ELSE b.revision END,
-        CASE WHEN a.id<b.id THEN b.revision ELSE a.revision END
-      FROM osmiumvault.memories a JOIN osmiumvault.memories b ON a.owner_id=b.owner_id AND a.collection_id=b.collection_id
-        AND a.project_id IS NOT DISTINCT FROM b.project_id AND a.id<>b.id
-      WHERE a.owner_id=$1 AND a.id=ANY($2::uuid[]) AND a.archived_at IS NULL AND b.archived_at IS NULL
-        AND (a.expires_at IS NULL OR a.expires_at>now()) AND (b.expires_at IS NULL OR b.expires_at>now())
-        AND (lower(regexp_replace(a.title,'\\s+',' ','g'))=lower(regexp_replace(b.title,'\\s+',' ','g'))
-          OR (osmiumvault.claim_topic(a.content) IS NOT NULL AND osmiumvault.claim_topic(a.content)=osmiumvault.claim_topic(b.content)))
-        AND lower(regexp_replace(a.content,'\\s+',' ','g'))<>lower(regexp_replace(b.content,'\\s+',' ','g'))
-      ON CONFLICT DO NOTHING`, [actor.ownerId,Array.isArray(id) ? id : [id]]);
-  }
-
-  async conflicts(actor: Actor) {
-    return this.transaction(actor, async db => {
-      const { rows } = await db.query(
-        `SELECT c.id,c.first_id AS "firstId",c.second_id AS "secondId",a.title AS "firstTitle",c.status,c.created_at AS "createdAt"
-         FROM osmiumvault.memory_conflicts c JOIN osmiumvault.memories a ON a.id=c.first_id AND a.revision=c.first_revision
-         JOIN osmiumvault.memories b ON b.id=c.second_id AND b.revision=c.second_revision
-         WHERE c.owner_id=$1 AND a.archived_at IS NULL AND b.archived_at IS NULL
-           AND (a.expires_at IS NULL OR a.expires_at>now()) AND (b.expires_at IS NULL OR b.expires_at>now())
-         ORDER BY (c.status='open') DESC,c.created_at DESC LIMIT 100`, [actor.ownerId]);
-      await this.audit(db, actor, "read_conflicts", [...new Set<string>(rows.flatMap(row => [row.firstId, row.secondId]))]);
-      return rows;
-    });
-  }
-
-  async resolveConflict(actor: Actor, id: string, status: "dismissed" | "resolved") {
-    return this.transaction(actor, async db => {
-      const result = await db.query(
-        "UPDATE osmiumvault.memory_conflicts SET status=$3 WHERE owner_id=$1 AND id=$2 AND status='open' RETURNING first_id,second_id",
-        [actor.ownerId,id,status]);
-      if (!result.rowCount) throw new Problem(404, "Open conflict not found");
-      await this.audit(db, actor, "review_conflict", [result.rows[0].first_id,result.rows[0].second_id]);
     });
   }
 
@@ -324,40 +248,20 @@ export class Vault {
   }
 
   async list(actor: Actor, input: Search, project?: string) {
-    // Skip provider calls for queries that look like credentials.
-    let vector: string | null = null;
-    if (input.query) {
-      let safe = true;
-      try { guard([input.query]); } catch { safe = false; }
-      const provider = safe ? await this.options.ai?.resolve(actor.ownerId) : undefined;
-      const embed = provider?.embed ?? this.embed;
-      if (safe && embed) {
-        const key = createHash("sha256").update(JSON.stringify([actor.ownerId,actor.keyId,provider?.generation,input.query])).digest("hex");
-        const hit = this.queryVectors.get(key);
-        vector = hit && hit.expires>Date.now() ? hit.value : await this.vector(input.query, embed);
-        if (vector) {
-          if (this.queryVectors.size>=100) this.queryVectors.delete(this.queryVectors.keys().next().value!);
-          this.queryVectors.set(key,{ value: vector,expires: Date.now()+5000 });
-        }
-      }
-    }
     return this.transaction(actor, async db => {
       const cachedQuery = input.query && (input.state === undefined || input.state === "active");
       const epoch = cachedQuery ? (await db.query("SELECT version FROM osmiumvault.search_epochs WHERE owner_id=$1", [actor.ownerId])).rows[0]?.version : null;
-      const cacheKey = epoch == null ? null : JSON.stringify([actor.ownerId,actor.keyId,epoch,input,project,!!vector]);
+      const cacheKey = epoch == null ? null : JSON.stringify([actor.ownerId,actor.keyId,epoch,input,project]);
       const hit = cacheKey ? this.hotSearches.get(cacheKey) : undefined;
       if (hit && hit.expires>Date.now()) {
         await this.audit(db, actor, project ? "get_project_context" : "search_memories", hit.rows.map(row => row.id));
         return hit.rows;
       }
-      const schema = vector ? await this.vectorNamespace(db) : null;
-      const distance = schema ? `m.embedding OPERATOR(${schema}.<=>) $15::${schema}.vector` : "NULL::float8";
       const lexical = "m.search_document @@ websearch_to_tsquery('english', $4)";
       const values: unknown[] = [actor.ownerId, actor.keyId ?? null, input.collectionId ?? null,
         input.query, project ?? null, input.limit, input.offset, input.projectId ?? null,
         input.toolId ?? null, input.tag ?? null, input.type ?? null, input.from ?? null,
         input.to ?? null, actor.keyId ? "active" : input.state ?? "active"];
-      if (schema) values.push(vector);
       const { rows } = await db.query<StoredMemory>(
         `SELECT ${memoryColumns}
          FROM osmiumvault.memories m JOIN osmiumvault.collections c ON c.id=m.collection_id
@@ -371,10 +275,9 @@ export class Vault {
            AND ($12::timestamptz IS NULL OR m.created_at >= $12)
            AND ($13::timestamptz IS NULL OR m.created_at <= $13)
            AND ($14='all' OR ($14='archived')=(m.archived_at IS NOT NULL OR COALESCE(m.expires_at<=now(),false)))
-           AND ($4='' OR ${lexical} OR (${distance}) < 0.45)
+           AND ($4='' OR ${lexical})
          ORDER BY ${input.order === "updated" ? "m.updated_at DESC, m.id DESC," : ""} (CASE WHEN $4='' THEN m.pinned ELSE false END) DESC, (CASE WHEN $4='' THEN 0 ELSE
-           ts_rank(m.search_document, websearch_to_tsquery('english', $4)) +
-           GREATEST(0, 0.45 - (${distance})) END)
+           ts_rank(m.search_document, websearch_to_tsquery('english', $4)) END)
            + m.importance * 0.04 + CASE WHEN m.pinned THEN 0.12 ELSE 0 END
            + 0.08 / (1 + GREATEST(0,extract(epoch FROM now()-m.updated_at))/604800) DESC,
            m.updated_at DESC, m.id DESC
@@ -577,85 +480,6 @@ export class Vault {
     });
   }
 
-  async queueCapture(actor: Actor, collectionId: string, chat: string, requestId: string) {
-    guard([chat]);
-    return this.transaction(actor, async db => {
-      await this.checkCollection(db,actor,collectionId,true);
-      return this.insertCaptureJob(db, actor, collectionId, chat, requestId);
-    });
-  }
-
-  async queueImport(actor: Actor,collectionId: string,transcripts: string[],requestId: string) {
-    if (transcripts.length>500) throw new Problem(413,"Export contains too many transcript chunks");
-    for (const chat of transcripts) guard([chat]);
-    return this.transaction(actor,async db => {
-      await this.checkCollection(db,actor,collectionId,true);
-      const jobs = [];
-      for (const [index,chat] of transcripts.entries()) {
-        jobs.push(await this.insertCaptureJob(db,actor,collectionId,chat,requestId + ":" + index));
-      }
-      return { jobs };
-    });
-  }
-
-  private async insertCaptureJob(db: PoolClient,actor: Actor,collectionId: string,chat: string,requestId: string) {
-    const jobKey = createHash("sha256").update(JSON.stringify([collectionId,requestId,chat])).digest("hex");
-    const { rows: [job] } = await db.query(
-      `INSERT INTO osmiumvault.jobs(owner_id,kind,job_key,payload) VALUES ($1,'extract',$2,$3)
-       ON CONFLICT(owner_id,kind,job_key) DO UPDATE SET job_key=excluded.job_key RETURNING id,status`,
-      [actor.ownerId,jobKey,{ collectionId,chat }]);
-    await this.audit(db,actor,"queue_capture");
-    return job;
-  }
-
-  async captureJobs(actor: Actor) {
-    const { rows } = await this.pool.query(
-      `SELECT j.id,j.status,j.attempts,
-        (SELECT count(*)::int FROM osmiumvault.capture_inbox i
-         WHERE i.job_id=j.id AND i.owner_id=j.owner_id) AS "draftCount"
-       FROM osmiumvault.jobs j
-       WHERE j.owner_id=$1 AND j.kind='extract'
-       ORDER BY j.available_at DESC,j.id DESC LIMIT 10`, [actor.ownerId]
-    );
-    return rows;
-  }
-
-  async inbox(actor: Actor) {
-    const { rows } = await this.pool.query(`SELECT id,collection_id AS "collectionId",draft,created_at AS "createdAt"
-      FROM osmiumvault.capture_inbox WHERE owner_id=$1 AND status='pending' ORDER BY created_at DESC,id LIMIT 100`, [actor.ownerId]);
-    await this.recordAccess(actor,"read_capture_inbox");
-    return rows;
-  }
-
-  async reviewCapture(actor: Actor, id: string, accept: boolean) {
-    return this.transaction(actor, async db => {
-      const { rows: [draft] } = await db.query(
-        `UPDATE osmiumvault.capture_inbox SET status=$3 WHERE owner_id=$1 AND id=$2 AND status='pending'
-         RETURNING draft,collection_id`,
-        [actor.ownerId,id,accept ? "accepted" : "dismissed"]);
-      if (!draft) throw new Problem(404,"Pending capture not found");
-      await this.audit(db,actor,accept ? "approve_capture" : "dismiss_capture");
-      if (!accept) return { dismissed: true };
-      const data = memory.parse({ ...draft.draft, collectionId: draft.collection_id });
-      const title = data.title ?? excerpt(data.content,100);
-      const summary = excerpt(data.content,400);
-      guard([title,summary,data.content,...data.tags]);
-      return this.insertMemory(db,actor,data,title,summary,"accept_capture");
-    });
-  }
-
-  async backfill(actor: Actor) {
-    return this.transaction(actor,async db => {
-      const result = await db.query(`INSERT INTO osmiumvault.jobs(owner_id,kind,job_key,payload)
-        SELECT owner_id,'embedding','backfill:' || id::text || ':' || revision,
-          jsonb_build_object('memoryId',id) FROM osmiumvault.memories WHERE owner_id=$1 AND embedding IS NULL
-        ON CONFLICT(owner_id,kind,job_key) DO UPDATE SET status='queued',attempts=0,available_at=now(),payload=excluded.payload
-        WHERE osmiumvault.jobs.status IN ('failed','done')`, [actor.ownerId]);
-      await this.audit(db,actor,"backfill_embeddings");
-      return { queued: result.rowCount };
-    });
-  }
-
   async reports(actor: Actor) {
     const { rows } = await this.pool.query(
       'SELECT kind,period,report,created_at AS "createdAt" FROM osmiumvault.reports WHERE owner_id=$1 ORDER BY created_at DESC LIMIT 30',
@@ -701,13 +525,24 @@ export class Vault {
     });
   }
 
-  async auditLog(actor: Actor, limit: number, before?: string) {
+  async auditLog(actor: Actor, limit: number, before?: string, view: "important" | "all" = "all") {
+    const changes = [
+      "save_memory", "edit_memory", "delete_memory", "archive_memory", "restore_memory", "undo_memory",
+      "merge_memory", "archive_merged_memory", "delete_all_memories", "import_memories", "export_memories",
+      "create_collection", "edit_collection", "delete_collection", "create_project", "edit_project", "delete_project",
+      "connect_memories", "disconnect_memories", "authorize_oauth_connector", "create_tool_key",
+      "rotate_tool_key", "update_tool_grants", "revoke_tool_key", "create_webhook", "remove_webhook"
+    ];
     const { rows } = await this.pool.query(
       `SELECT a.id::text,a.action,a.key_id AS "keyId",k.name AS "toolName",
        a.memory_ids AS "memoryIds",a.created_at AS "createdAt"
        FROM osmiumvault.audit_log a LEFT JOIN osmiumvault.tool_keys k ON k.id=a.key_id
-       WHERE a.owner_id=$1 AND ($2::bigint IS NULL OR a.id<$2) ORDER BY a.id DESC LIMIT $3`,
-      [actor.ownerId, before ?? null, limit]
+       WHERE a.owner_id=$1 AND ($2::bigint IS NULL OR a.id<$2)
+         AND ($4::text = 'all' OR a.action=ANY($5::text[])
+           OR (a.key_id IS NOT NULL AND (right(a.action,7)='_failed'
+             OR (cardinality(a.memory_ids)>0 AND a.action IN ('get_memory','search_memories','get_project_context','get_context')))))
+       ORDER BY a.id DESC LIMIT $3`,
+      [actor.ownerId, before ?? null, limit, view, changes]
     );
     await this.recordAccess(actor,"read_audit_log");
     return rows;
@@ -719,7 +554,6 @@ export class Vault {
       const ids = [...new Set<string>([
         ...result.stale.map(item => item.memoryId),
         ...result.duplicates.flatMap(group => group.memoryIds),
-        ...result.nearDuplicates.flatMap(pair => [pair.firstId, pair.secondId])
       ])];
       const {rows} = await db.query("SELECT id,title FROM osmiumvault.memories WHERE owner_id=$1 AND id=ANY($2::uuid[])", [actor.ownerId,ids]);
       await this.audit(db,actor,"hygiene",ids);
@@ -856,7 +690,6 @@ export class Vault {
         }
         inserted.push(mapping.memory_id);
       }
-      if (inserted.length) await this.flagConflicts(db, actor, inserted);
       await this.audit(db, actor, "import_memories", inserted);
       return { imported: inserted.length, skipped: data.memories.length - inserted.length, memoryIds: inserted };
     });

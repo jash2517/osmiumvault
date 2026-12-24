@@ -25,7 +25,7 @@ git push -u origin main
 
 ## 2. Choose the database deliberately
 
-For public signup, start a dedicated production Supabase project to isolate test users, tools and data. A new project starts empty. If retaining the current data instead, back up the database and matching BYOK_MASTER_KEY first. Stop the local worker or change local development to a separate database so local and hosted workers do not share the queue.
+For public signup, start a dedicated production Supabase project to isolate test users, tools and data. A new project starts empty. If retaining the current data instead, back up the database first. Stop the local worker or change local development to a separate database so local and hosted workers do not share the queue.
 
 In Supabase open **Connect** and copy the PostgreSQL connection string for the selected project. Use Session pooler on port 5432 if the host needs IPv4. URL-encode special characters in the database password and use TLS with server certificate verification. Get the same project's URL and publishable key from the project settings. Keep credentials in service secrets. [Supabase connection options](https://supabase.com/docs/guides/database/connecting-to-postgres)
 
@@ -37,7 +37,7 @@ npm run build
 npm run migrate
 ```
 
-Check the target before executing migrations. They use osmiumvault and vault_migrations. Leave Supabase's vault schema intact. Use a migration identity with the required schema and extension privileges. Make sure the runtime database identity has access to the new tables, including openai_keys under RLS. Never expose application schemas via the Supabase Data API.
+Check the target before executing migrations. They use osmiumvault and vault_migrations. Leave Supabase's vault schema intact. Use a migration identity with the required schema and extension privileges. Make sure the runtime database identity has access to the new tables. Before applying 008_keyword_only.sql and 009_remove_byok.sql to an existing database, stop older API and worker processes. This migration removes stored embeddings and conflict findings while preserving memories and manual links. The BYOK removal migration then deletes stored provider credentials, extraction jobs, and unsaved drafts. Never expose application schemas via the Supabase Data API.
 
 ## 3. Create the backend
 
@@ -65,11 +65,9 @@ Set the following under Environment. Replace placeholders with actual values.
 | WEB_ORIGIN | Exact HTTPS frontend origin without trailing slash. Use https://pending.invalid until step 5 if unknown |
 | WORKER_MODE | embedded |
 | TRUST_PROXY_HOPS | 1 only if there is exactly one trusted reverse proxy. Verify before opening registration |
-| BYOK_MASTER_KEY | 64 random hex characters from a secret generator. Preserve the existing value if reusing encrypted user keys |
-| OPENAI_CAPTURE_MODEL | gpt-5.4-mini or another compatible Responses model |
 | METRICS_TOKEN | Optional separate randomly generated secret of at least 32 characters |
 
-Leave OPENAI_API_KEY, LIVE_TEST_EMAIL, LIVE_TEST_PASSWORD and all other LIVE_ settings out of the service. Never put backend secrets in frontend variables. Leave MCP_PUBLIC_URL unset until connector OAuth is configured. MCP_ALLOWED_ORIGINS is a comma-separated list of exact trusted client origins for clients that send Origin. Leave empty for native clients without Origin.
+Leave LIVE_TEST_EMAIL, LIVE_TEST_PASSWORD and all other LIVE_ settings out of the service. Never put backend secrets in frontend variables. Leave MCP_PUBLIC_URL unset until connector OAuth is configured. MCP_ALLOWED_ORIGINS is a comma-separated list of exact trusted client origins for clients that send Origin. Leave empty for native clients without Origin.
 
 Deploy. Copy the web service URL as API. Check API/health and API/ready in the browser. Expect ok and ready respectively. A failing readiness check requires checking migrations, database permissions and connectivity before continuing.
 
@@ -109,8 +107,7 @@ For hosted OAuth connectors, follow the [OAuth setup in the README](../README.md
 
 - Confirm email registration, confirmation link, password login, Google login and logout. Verify unrelated account B cannot see A's unique marker.
 - In a disposable account, save via MCP, recall from the reader, confirm the ID in the feed and audit, and verify private collection denial. Check mobile layout, timeline, graph, pin/archive/restore, export and undo.
-- For an automated smoke test, set LIVE_BASE_URL to the deployed API origin, LIVE_TEST_EMAIL and LIVE_TEST_PASSWORD to a confirmed disposable account in the local ignored .env. Set LIVE_VERIFY_EMBEDDING=0 and leave AI off. Run npm run verify:live. It writes temporary data, removes it and leaves audit history. Remove test credentials afterward. LIVE_LOCAL_BROWSER=1 is only for the local API and website.
-- Test BYOK only with a funded account and explicit billing consent. Use a synthetic transcript and approve one draft. For persisted-vector checks set LIVE_VERIFY_EMBEDDING=1 with matching DATABASE_URL. Disconnect the key afterward.
+- For an automated smoke test, set LIVE_BASE_URL to the deployed API origin, LIVE_TEST_EMAIL and LIVE_TEST_PASSWORD to a confirmed disposable account in the local ignored .env. Run npm run verify:live. It writes temporary data, removes it and leaves audit history. Remove test credentials afterward. LIVE_LOCAL_BROWSER=1 is only for the local API and website.
 - Run npm run monitor with LIVE_BASE_URL and METRICS_TOKEN locally. Investigate failed jobs, including historical failures. Monitor uptime, error rate, backups and delivery failures. Verify rate limiting distinguishes clients at the proxy.
 - Record the deployed commit, database backup and matching encryption secret before releases. Roll back to a compatible application version on failure. Restore a backup to a separate database first if a migration needs recovery. Avoid destructive schema resets.
 

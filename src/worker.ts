@@ -1,19 +1,16 @@
-import { AccountAI, AiPaused } from "./byok.js";
 import { createHmac, randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
-import { captureResult, type Capture } from "./capture.js";
 import { guard } from "./input.js";
 import { scanHealth } from "./health-scan.js";
 
 type Job = {
-  ai_generation: string | null; id: string; owner_id: string; kind: "embedding" | "extract" | "digest" | "hygiene" | "webhook";
+  id: string; owner_id: string; kind: "enrich" | "digest" | "hygiene" | "webhook";
   payload: Record<string, string>; attempts: number; lease_id: string;
 };
-export type Embedding = (input: string) => Promise<number[]>;
 
 export class Worker {
   constructor(private pool: Pool, private options: {
-    ai?: AccountAI; embed?: Embedding; capture?: Capture; webhookDestinations: ReadonlySet<string>; sendWebhook?: typeof fetch;
+    webhookDestinations: ReadonlySet<string>; sendWebhook?: typeof fetch;
   }) {}
 
   async schedule() {
@@ -30,10 +27,10 @@ export class Worker {
     const { rows: [job] } = await this.pool.query<Job>(`WITH candidate AS (
       SELECT id FROM osmiumvault.jobs WHERE status='queued' AND available_at<=now()
         AND (leased_until IS NULL OR leased_until<now()) AND attempts<5
-        AND (kind<>'extract' OR $2::boolean)
+        AND kind IN ('enrich','digest','hygiene','webhook')
       ORDER BY available_at,id LIMIT 1 FOR UPDATE SKIP LOCKED
     ) UPDATE osmiumvault.jobs j SET lease_id=$1,leased_until=now()+interval '90 seconds',attempts=j.attempts+1
-      FROM candidate WHERE j.id=candidate.id RETURNING j.*`, [randomUUID(),!!(this.options.ai || this.options.capture)]);
+      FROM candidate WHERE j.id=candidate.id RETURNING j.*`, [randomUUID()]);
     if (!job) return false;
     try {
       const apply = await this.prepare(job);
@@ -54,11 +51,6 @@ export class Worker {
         db.release();
       }
      } catch (error) {
-      if (error instanceof AiPaused) {
-        await this.pool.query("UPDATE osmiumvault.jobs SET status='failed',payload='{}',lease_id=NULL,leased_until=NULL WHERE id=$1 AND lease_id=$2",
-          [job.id,job.lease_id]);
-        return true;
-      }
       await this.pool.query(`UPDATE osmiumvault.jobs SET status=CASE WHEN attempts>=5 THEN 'failed' ELSE 'queued' END,
         payload=CASE WHEN attempts>=5 THEN '{}'::jsonb ELSE payload END,
         available_at=now()+make_interval(secs => LEAST(600,power(2,attempts)::int*5)),
@@ -75,8 +67,7 @@ export class Worker {
 
   private async prepare(job: Job): Promise<(db: PoolClient) => Promise<void>> {
     switch (job.kind) {
-      case "embedding": return this.enrich(job);
-      case "extract": return this.extract(job);
+      case "enrich": return this.enrich(job);
       case "webhook": return this.deliver(job);
       case "digest":
       case "hygiene": return async db => { await this.report(db,job); };
@@ -89,16 +80,6 @@ export class Worker {
     if (!memory) return async () => {};
     guard([memory.title,memory.content,...memory.tags]);
     const text = memory.title + "\n" + memory.tags.join(", ") + "\n" + memory.content;
-    const provider = await this.options.ai?.resolve(job.owner_id, job.ai_generation);
-    const embed = provider?.embed ?? this.options.embed;
-    let vector: number[] | null = null;
-    try {
-      if (embed) vector = await embed(text);
-    } catch (error) {
-      if (!(error instanceof AiPaused)) throw error;
-      // Graph enrichment is local and remains useful when the provider pauses.
-    }
-    if (vector && (vector.length !== 1536 || !vector.every(Number.isFinite))) throw new Error("Invalid embedding");
     const identifiers = text.match(/\b(?:[A-Z][a-z]+(?: [A-Z][a-z]+){1,2}|[A-Z]{2,8}|[A-Za-z]+[A-Z][A-Za-z]+)\b/g) ?? [];
     const entities = [...new Set(identifiers.map(item => item.toLowerCase()))].slice(0,30);
     return async db => {
@@ -106,41 +87,11 @@ export class Worker {
       const match = "owner_id=$1 AND id=$2 AND title=$3 AND content=$4 AND tags=$5";
       const current = await db.query("SELECT 1 FROM osmiumvault.memories WHERE " + match + " FOR UPDATE", args);
       if (!current.rowCount) return;
-      const activeProvider = !provider || (await db.query(
-        "SELECT 1 FROM osmiumvault.openai_keys WHERE owner_id=$1 AND generation=$2 AND status='enabled' FOR SHARE",
-        [job.owner_id,provider.generation]
-      )).rowCount;
-      if (vector && activeProvider) {
-        await db.query("UPDATE osmiumvault.memories SET embedding=$6 WHERE " + match, [...args,JSON.stringify(vector)]);
-      }
       await db.query("DELETE FROM osmiumvault.memory_entities WHERE memory_id=$1", [job.payload.memoryId]);
       await db.query("INSERT INTO osmiumvault.memory_entities(memory_id,entity) SELECT $1,unnest($2::text[])",
         [job.payload.memoryId,entities]);
       await db.query("INSERT INTO osmiumvault.audit_log(owner_id,action,memory_ids) VALUES ($1,'enrich_memory',ARRAY[$2::uuid])",
         [job.owner_id,job.payload.memoryId]);
-    };
-  }
-
-  private async extract(job: Job): Promise<(db: PoolClient) => Promise<void>> {
-    const provider = await this.options.ai?.resolve(job.owner_id, job.ai_generation);
-    const capture = provider?.capture ?? this.options.capture;
-    if (!capture) throw new AiPaused();
-    guard([job.payload.chat]);
-    const { suggestions } = captureResult.parse(await capture(job.payload.chat));
-    const drafts = suggestions.flatMap(draft => {
-      try {
-        guard([draft.title,draft.content,...draft.tags]);
-        return [{ ...draft, type: /\b(?:prefer|preference)\b/i.test(draft.content) ? "preference" :
-          /\b(?:decided|decision|chose)\b/i.test(draft.content) ? "decision" : "fact" }];
-      } catch { return []; }
-    });
-    return async db => {
-      for (const [position,draft] of drafts.entries()) {
-        await db.query(`INSERT INTO osmiumvault.capture_inbox(owner_id,collection_id,job_id,position,draft)
-          SELECT $1,id,$2,$3,$4 FROM osmiumvault.collections WHERE owner_id=$1 AND id=$5
-          ON CONFLICT DO NOTHING`, [job.owner_id,job.id,position,draft,job.payload.collectionId]);
-      }
-      await db.query("INSERT INTO osmiumvault.audit_log(owner_id,action) VALUES ($1,'extract_capture')",[job.owner_id]);
     };
   }
 

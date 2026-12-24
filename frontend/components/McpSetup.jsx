@@ -69,8 +69,11 @@ function safeEndpoint(value) {
   return "";
 }
 
-export default function McpSetup() {
-  const [name, setName] = useState("Claude Code");
+export default function McpSetup({ manual = false }) {
+  const clients = Object.keys(choices).filter(
+    (client) => Boolean(choices[client].oauth) !== manual,
+  );
+  const [name, setName] = useState(clients[0]);
   const [feedback, setFeedback] = useState("");
   const profile = choices[name];
   let endpoint = safeEndpoint(
@@ -136,9 +139,11 @@ export default function McpSetup() {
     <div className="vault-inset mcp-setup">
       <div className="vault-section-head">
         <div>
-          <h2>Connect an AI tool</h2>
+          <h2>{manual ? "Manual MCP configuration" : "Connect an AI tool"}</h2>
           <p className="account-note">
-            Choose a client to get its MCP setup instructions.
+            {manual
+              ? "Use a scoped key with local tools or custom clients."
+              : "Start in your AI app, then sign in to OsmiumVault and approve the collections it can access."}
           </p>
         </div>
         <label>
@@ -150,7 +155,7 @@ export default function McpSetup() {
               setFeedback("");
             }}
           >
-            {Object.keys(choices).map((client) => (
+            {clients.map((client) => (
               <option key={client}>{client}</option>
             ))}
           </select>
@@ -159,7 +164,7 @@ export default function McpSetup() {
       {!endpoint ? (
         <p className="account-note">
           {profile.oauth
-            ? "This hosted client needs a public HTTPS MCP endpoint and OAuth enabled. Configure NEXT_PUBLIC_MCP_URL and the backend OAuth settings first."
+            ? "Hosted connections will be available once this vault has a public HTTPS MCP endpoint with OAuth enabled."
             : "Configure a valid MCP endpoint to generate setup instructions."}
         </p>
       ) : (
@@ -168,7 +173,7 @@ export default function McpSetup() {
             <li>
               {profile.oauth
                 ? "Use OAuth authentication with the endpoint below."
-                : "Create a dedicated API key below and grant only the collections this tool needs."}
+                : "Create a dedicated API key in Advanced setup and grant only the collections this tool needs."}
             </li>
             {!profile.oauth && (
               <li>
@@ -185,7 +190,7 @@ export default function McpSetup() {
           </pre>
           <div className="vault-actions">
             <button onClick={copy}>
-              {profile.oauth ? "Copy endpoint" : "Copy configuration"}
+              {profile.oauth ? "Copy MCP URL" : "Copy configuration"}
             </button>
             {feedback && (
               <span className="account-note" role="status">
