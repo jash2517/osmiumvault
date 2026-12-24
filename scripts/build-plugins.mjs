@@ -11,7 +11,7 @@ const root = resolve(process.argv[3] || "dist/oauth-plugin-preview");
 const url = endpoint.href;
 const name = "osmiumvault";
 const description = "Save decisions in My Vault and recall shared memories across coding assistants.";
-const manifest = { name, version: "1.1.0", description, author: {name: "OsmiumVault"} };
+const manifest = { name, version: "1.1.1", description, author: {name: "OsmiumVault"} };
 const market = "osmiumvault-tools";
 async function put(file, data) {
   const path = resolve(root,file);

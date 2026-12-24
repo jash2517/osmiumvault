@@ -4,7 +4,7 @@ OsmiumVault keeps project decisions, preferences, and other durable memories in 
 
 ## Install the OsmiumVault plugin
 
-You need GitHub read access to `jash2517/osmiumvault` and an OsmiumVault account. The 1.1.0 OAuth release connects to `https://osmiumvault-api.onrender.com/mcp`. After installing, open the plugin in your AI app and follow its sign-in prompt. Approve only the collections it needs. Use **Read and write** for the saving app and **Read only** for the recall app. This flow requires OAuth to be enabled on the host.
+You need GitHub read access to `jash2517/osmiumvault` and an OsmiumVault account. The 1.1.1 OAuth release connects to `https://osmiumvault-api.onrender.com/mcp`. After installing, open the plugin in your AI app and follow its sign-in prompt. Approve only the collections it needs. Use **Read and write** for the saving app and **Read only** for the recall app. This flow requires OAuth to be enabled on the host.
 
 ### Claude Code
 
