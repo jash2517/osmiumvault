@@ -1,5 +1,18 @@
 import { z } from "zod";
-import { collection, id, memory } from "./input.js";
+import { collection, id, memory, memoryType } from "./input.js";
+
+const timestamp = z.iso.datetime({ offset: true });
+const revision = z.number().int().min(1).max(2147483646);
+const snapshot = memory.extend({
+  title: z.string().max(200),
+  projectId: id.nullable(),
+  summary: z.string().max(1000),
+  type: memoryType,
+  pinned: z.boolean(),
+  importance: z.number().int().min(0).max(5),
+  expiresAt: timestamp.nullable(),
+  archivedAt: timestamp.nullable()
+});
 
 export const transfer = z.object({
   version: z.literal(1),
@@ -7,15 +20,28 @@ export const transfer = z.object({
   projects: z.array(collection.extend({ id })).max(1000).optional(),
   memories: z.array(memory.extend({
     id,
+    revision: revision.optional(),
     archivedAt: z.iso.datetime({ offset: true }).nullable().optional(),
     createdAt: z.iso.datetime({ offset: true }).optional(),
     updatedAt: z.iso.datetime({ offset: true }).optional()
-  })).max(10000)
+  })).max(10000),
+  history: z.array(z.object({ memoryId: id, revision, createdAt: timestamp, snapshot })).max(100000).optional()
 }).superRefine((data, ctx) => {
   const collections = new Set(data.collections.map(entry => entry.id));
   if (collections.size !== data.collections.length ||
       new Set(data.memories.map(entry => entry.id)).size !== data.memories.length) {
     ctx.addIssue({ code: "custom", message: "Duplicate source IDs" });
+  }
+  const memories = new Map(data.memories.map(entry => [entry.id, entry]));
+  const versions = new Set<string>();
+  for (const entry of data.history ?? []) {
+    const current = memories.get(entry.memoryId);
+    const key = entry.memoryId + ":" + entry.revision;
+    if (!current || entry.revision >= (current.revision ?? 1) || versions.has(key)) {
+      ctx.addIssue({ code: "custom", message: "Invalid or duplicate history revision", path: ["history"] });
+      break;
+    }
+    versions.add(key);
   }
   if (data.memories.some(entry => !collections.has(entry.collectionId))) {
     ctx.addIssue({ code: "custom", message: "Every memory must reference a collection in the export" });

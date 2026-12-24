@@ -275,30 +275,30 @@ export class Vault {
     });
   }
 
-  private async flagConflicts(db: PoolClient, actor: Actor, id: string) {
+  private async flagConflicts(db: PoolClient, actor: Actor, id: string | string[]) {
     await db.query(`INSERT INTO osmiumvault.memory_conflicts(owner_id,first_id,second_id,first_revision,second_revision)
       SELECT a.owner_id,least(a.id,b.id),greatest(a.id,b.id),
         CASE WHEN a.id<b.id THEN a.revision ELSE b.revision END,
         CASE WHEN a.id<b.id THEN b.revision ELSE a.revision END
       FROM osmiumvault.memories a JOIN osmiumvault.memories b ON a.owner_id=b.owner_id AND a.collection_id=b.collection_id
         AND a.project_id IS NOT DISTINCT FROM b.project_id AND a.id<>b.id
-      WHERE a.owner_id=$1 AND a.id=$2 AND a.archived_at IS NULL AND b.archived_at IS NULL
+      WHERE a.owner_id=$1 AND a.id=ANY($2::uuid[]) AND a.archived_at IS NULL AND b.archived_at IS NULL
         AND (a.expires_at IS NULL OR a.expires_at>now()) AND (b.expires_at IS NULL OR b.expires_at>now())
         AND (lower(regexp_replace(a.title,'\\s+',' ','g'))=lower(regexp_replace(b.title,'\\s+',' ','g'))
           OR (osmiumvault.claim_topic(a.content) IS NOT NULL AND osmiumvault.claim_topic(a.content)=osmiumvault.claim_topic(b.content)))
         AND lower(regexp_replace(a.content,'\\s+',' ','g'))<>lower(regexp_replace(b.content,'\\s+',' ','g'))
-      ON CONFLICT DO NOTHING`, [actor.ownerId,id]);
+      ON CONFLICT DO NOTHING`, [actor.ownerId,Array.isArray(id) ? id : [id]]);
   }
 
   async conflicts(actor: Actor) {
     return this.transaction(actor, async db => {
       const { rows } = await db.query(
-        `SELECT c.id,c.first_id AS "firstId",c.second_id AS "secondId",c.status,c.created_at AS "createdAt"
+        `SELECT c.id,c.first_id AS "firstId",c.second_id AS "secondId",a.title AS "firstTitle",c.status,c.created_at AS "createdAt"
          FROM osmiumvault.memory_conflicts c JOIN osmiumvault.memories a ON a.id=c.first_id AND a.revision=c.first_revision
          JOIN osmiumvault.memories b ON b.id=c.second_id AND b.revision=c.second_revision
          WHERE c.owner_id=$1 AND a.archived_at IS NULL AND b.archived_at IS NULL
            AND (a.expires_at IS NULL OR a.expires_at>now()) AND (b.expires_at IS NULL OR b.expires_at>now())
-         ORDER BY c.created_at DESC LIMIT 100`, [actor.ownerId]);
+         ORDER BY (c.status='open') DESC,c.created_at DESC LIMIT 100`, [actor.ownerId]);
       await this.audit(db, actor, "read_conflicts", [...new Set<string>(rows.flatMap(row => [row.firstId, row.secondId]))]);
       return rows;
     });
@@ -716,8 +716,49 @@ export class Vault {
   async health(actor: Actor, input: OverviewQuery & { staleDays: number }) {
     return this.transaction(actor, async db => {
       const result = await scanHealth(db,actor.ownerId,input.collectionId ?? null,input.staleDays,input.limit);
-      await this.audit(db,actor,"hygiene");
-      return result;
+      const ids = [...new Set<string>([
+        ...result.stale.map(item => item.memoryId),
+        ...result.duplicates.flatMap(group => group.memoryIds),
+        ...result.nearDuplicates.flatMap(pair => [pair.firstId, pair.secondId])
+      ])];
+      const {rows} = await db.query("SELECT id,title FROM osmiumvault.memories WHERE owner_id=$1 AND id=ANY($2::uuid[])", [actor.ownerId,ids]);
+      await this.audit(db,actor,"hygiene",ids);
+      return { ...result, titles: Object.fromEntries(rows.map(row => [row.id,row.title])) };
+    });
+  }
+
+  async manualGraph(actor: Actor, collectionId?: string) {
+    return this.transaction(actor, async db => {
+      const { rows: nodes } = await db.query<{id: string; title: string}>(`
+        SELECT id,title,collection_id AS "collectionId",archived_at AS "archivedAt"
+        FROM osmiumvault.memories WHERE owner_id=$1 AND ($2::uuid IS NULL OR collection_id=$2)
+        ORDER BY created_at,id`, [actor.ownerId,collectionId ?? null]);
+      const { rows: links } = await db.query(`
+        SELECT e.source_id AS source,e.target_id AS target
+        FROM osmiumvault.memory_links e
+        JOIN osmiumvault.memories a ON a.id=e.source_id AND a.owner_id=$1
+        JOIN osmiumvault.memories b ON b.id=e.target_id AND b.owner_id=$1
+        WHERE $2::uuid IS NULL OR (a.collection_id=$2 AND b.collection_id=$2)`, [actor.ownerId,collectionId ?? null]);
+      await this.audit(db,actor,"graph",nodes.map(node => node.id));
+      const visible = new Set(nodes.map(node => node.id));
+      return { nodes,links: links.filter(link => visible.has(link.source) && visible.has(link.target)) };
+    });
+  }
+
+  async changeGraphLink(actor: Actor, source: string, target: string, disconnect: boolean) {
+    if (source.toLowerCase() === target.toLowerCase()) throw new Problem(400,"Choose two different memories");
+    const [first,second] = [source.toLowerCase(),target.toLowerCase()].sort();
+    await this.transaction(actor,async db => {
+      const { rowCount } = await db.query(`
+        SELECT id FROM osmiumvault.memories WHERE owner_id=$1 AND id=ANY($2::uuid[])
+        ORDER BY id FOR KEY SHARE`, [actor.ownerId,[first,second]]);
+      if (rowCount !== 2) throw new Problem(404,"Memory not found");
+      if (disconnect) {
+        await db.query("DELETE FROM osmiumvault.memory_links WHERE source_id=$1 AND target_id=$2",[first,second]);
+      } else {
+        await db.query("INSERT INTO osmiumvault.memory_links(source_id,target_id) VALUES ($1,$2) ON CONFLICT DO NOTHING",[first,second]);
+      }
+      await this.audit(db,actor,disconnect ? "disconnect_memories" : "connect_memories",[first,second]);
     });
   }
 
@@ -743,6 +784,14 @@ export class Vault {
   async import(actor: Actor, data: Transfer) {
     for (const entry of data.collections) guard([entry.name, entry.description]);
     for (const entry of data.memories) guard([entry.title ?? "", entry.summary ?? "", entry.content, ...entry.tags]);
+    const history = new Map<string, NonNullable<Transfer["history"]>>();
+    for (const version of data.history ?? []) {
+      const { snapshot } = version;
+      guard([snapshot.title,snapshot.summary,snapshot.content,...snapshot.tags]);
+      const versions = history.get(version.memoryId) ?? [];
+      versions.push(version);
+      history.set(version.memoryId, versions);
+    }
     return this.transaction(actor, async db => {
       const collections = new Map<string, string>();
       for (const entry of data.collections) {
@@ -783,15 +832,31 @@ export class Vault {
         const collectionId = collections.get(entry.collectionId);
         await db.query(
           `INSERT INTO osmiumvault.memories(id,owner_id,collection_id,title,content,tags,created_at,updated_at,
-             project_id,memory_type,summary,pinned,importance,expires_at,archived_at)
-           VALUES ($1,$2,$3,$4,$5,$6,COALESCE($7,now()),COALESCE($8,$7,now()),$9,$10,$11,$12,$13,$14,$15)`,
+             project_id,memory_type,summary,pinned,importance,expires_at,archived_at,revision)
+           VALUES ($1,$2,$3,$4,$5,$6,COALESCE($7,now()),COALESCE($8,$7,now()),$9,$10,$11,$12,$13,$14,$15,$16)`,
           [mapping.memory_id, actor.ownerId, collectionId, entry.title ?? excerpt(entry.content,100), entry.content, entry.tags,
             entry.createdAt ?? null, entry.updatedAt ?? null, entry.projectId ? projects.get(entry.projectId) ?? null : null,
             entry.type ?? "fact",entry.summary ?? excerpt(entry.content,400),entry.pinned ?? false,
-            entry.importance ?? 0,entry.expiresAt ?? null,entry.archivedAt ?? null]
+            entry.importance ?? 0,entry.expiresAt ?? null,entry.archivedAt ?? null,entry.revision ?? 1]
         );
+        const versions = (history.get(entry.id) ?? []).map(version => ({
+          revision: version.revision,
+          created_at: version.createdAt,
+          snapshot: {
+            ...version.snapshot,
+            collectionId: collections.get(version.snapshot.collectionId) ?? collectionId,
+            projectId: version.snapshot.projectId ? projects.get(version.snapshot.projectId) ?? null : null
+          }
+        }));
+        if (versions.length) {
+          await db.query(`INSERT INTO osmiumvault.memory_versions(memory_id,revision,created_at,snapshot)
+            SELECT $1,revision,created_at,snapshot
+            FROM jsonb_to_recordset($2::jsonb) AS v(revision int,created_at timestamptz,snapshot jsonb)`,
+            [mapping.memory_id,JSON.stringify(versions)]);
+        }
         inserted.push(mapping.memory_id);
       }
+      if (inserted.length) await this.flagConflicts(db, actor, inserted);
       await this.audit(db, actor, "import_memories", inserted);
       return { imported: inserted.length, skipped: data.memories.length - inserted.length, memoryIds: inserted };
     });

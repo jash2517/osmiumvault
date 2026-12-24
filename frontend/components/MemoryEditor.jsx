@@ -5,13 +5,24 @@ const newCollection = "new";
 export default function MemoryEditor({
   memory,
   collections,
+  projects,
+  preferences,
   disabled,
   onSave,
   onCancel,
 }) {
   const [collectionId, setCollectionId] = useState(
-    memory?.collectionId ?? collections[0]?.id ?? newCollection,
+    memory?.collectionId ??
+      preferences.defaultCollection ??
+      collections[0]?.id ??
+      newCollection,
   );
+  const expires = memory?.expiresAt ? new Date(memory.expiresAt) : null;
+  const localExpiry = expires
+    ? new Date(expires.getTime() - expires.getTimezoneOffset() * 60000)
+        .toISOString()
+        .slice(0, 16)
+    : "";
   const [error, setError] = useState("");
   const heading = useRef(null);
   useEffect(() => heading.current?.focus(), []);
@@ -49,6 +60,14 @@ export default function MemoryEditor({
         content,
         tags,
         collectionId,
+        projectId: fields.get("projectId") || null,
+        ...(fields.get("expiry") === localExpiry
+          ? {}
+          : {
+              expiresAt: fields.get("expiry")
+                ? new Date(fields.get("expiry")).toISOString()
+                : null,
+            }),
         type: fields.get("type"),
         importance: Number(fields.get("importance")),
       },
@@ -117,8 +136,30 @@ export default function MemoryEditor({
         )}
         <div className="vault-options">
           <label>
+            Project
+            <select name="projectId" defaultValue={memory?.projectId ?? ""}>
+              <option value="">No project</option>
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Expires at (local time)
+            <input
+              name="expiry"
+              type="datetime-local"
+              defaultValue={localExpiry}
+            />
+          </label>
+          <label>
             Memory type
-            <select name="type" defaultValue={memory?.type ?? "fact"}>
+            <select
+              name="type"
+              defaultValue={memory?.type ?? preferences.defaultType}
+            >
               {[
                 "fact",
                 "preference",

@@ -1,6 +1,7 @@
 /* Design tokens and shared controls */
 :root {
   color-scheme: dark;
+  --ui-font: "Segoe UI", Inter, system-ui, sans-serif;
   --ice: #9ae5fa;
   --ink: #040608;
   --line: #273038;
@@ -19,9 +20,7 @@ body {
   background: var(--ink);
   isolation: isolate;
   color: var(--text);
-  font:
-    16px/1.55 Arial,
-    sans-serif;
+  font: 16px/1.55 var(--ui-font);
 }
 .starfield {
   position: fixed;
@@ -110,7 +109,7 @@ header:after {
 }
 .brand {
   justify-content: flex-start;
-  font-family: Arial, sans-serif;
+  font-family: var(--ui-font);
   font-size: 23px;
   letter-spacing: -1px;
   font-weight: 400;
@@ -150,9 +149,7 @@ small,
 h1,
 h2,
 h3 {
-  font:
-    400 clamp(46px, 6.3vw, 112px)/1.02 "Times New Roman",
-    serif;
+  font: 400 clamp(46px, 6.3vw, 112px)/1.02 var(--ui-font);
   letter-spacing: -0.055em;
   margin: 0;
   text-wrap: balance;
@@ -405,9 +402,7 @@ p {
   border-bottom: 1px solid var(--line);
 }
 .source {
-  font:
-    clamp(22px, 2.45vw, 39px)/1.35 Georgia,
-    serif;
+  font: clamp(22px, 2.45vw, 39px)/1.35 var(--ui-font);
   letter-spacing: -0.025em;
   color: #73808d;
 }

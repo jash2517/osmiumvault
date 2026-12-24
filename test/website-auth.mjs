@@ -90,6 +90,9 @@ try {
   });
   const worker = new Worker(pool, { ai, webhookDestinations: new Set() });
   const app = appFor(new Vault(pool, undefined, { ai, asyncEmbedding: true }), auth, {
+    savePreferences: async (token, preferences) => {
+      access.get(token).user_metadata = { osmiumvault: preferences };
+    },
     webOrigin: "https://demo.test", mcpOrigins: [], proxyHops: 0, ready: async () => {},
     ai,
     oauth: {
@@ -131,7 +134,7 @@ try {
   await page.route(apiOrigin + "/v1/**", async route => {
     const request = route.request();
     const response = await fetch(api + new URL(request.url()).pathname + new URL(request.url()).search, {
-      method: request.method(), headers: await request.allHeaders(), body: request.postData() ?? undefined,
+      method: request.method(), headers: await request.allHeaders(), body: request.postDataBuffer() ?? undefined,
     });
     if (new URL(request.url()).pathname === "/v1/capture/queue" && response.status === 202) {
       const job = await response.clone().json();
@@ -171,6 +174,14 @@ try {
   await page.getByRole("button", { name: "Create account" }).click();
   await page.waitForURL("**/vault");
   await page.getByText("No memories yet.", { exact: false }).waitFor();
+  if (process.env.WORKSPACE_ONLY === "1") {
+    const { verifyWorkspace } = await import("./workspace-flow.mjs");
+    try { await verifyWorkspace(page, database, accounts.get(email).user.id, worker); }
+    catch(error) {
+      console.log((await page.locator("main").innerText()).slice(-520));
+      throw error;
+    }
+  } else {
   await page.getByRole("button", { name: "New memory", exact: true }).click();
   await page.getByLabel("Title").fill("Phase 3 round trip");
   await page.getByLabel("Memory text").fill("The telescope coordinates are in the notebook.");
@@ -209,7 +220,8 @@ try {
   await sectionButton("Clear search").click();
   await revised.waitFor();
   await sectionButton("Graph").click();
-  await page.locator(".vault-orbit h3").filter({hasText:"Phase 3 revised record"}).waitFor();
+  await page.locator(".network-node").filter({hasText:"Phase 3 revised record"}).click();
+  await page.locator(".network-editor h3").filter({hasText:"Phase 3 revised record"}).waitFor();
   await sectionButton("Timeline").click();
   await revised.waitFor();
   await sectionButton("Export").click();
@@ -260,6 +272,7 @@ try {
   assert.equal(await page.locator(".vault-memory").filter({ hasText: "Unneeded draft" }).count(), 0);
   console.log("Conversation extraction, worker processing, review, dismissal, and approved memory persistence passed.");
 
+  if (process.env.WORKSPACE_ONLY !== "core") {
   async function saveMemory(owner, title, collectionName = "Projects") {
     const { access_token } = issue(owner);
     async function post(path, body) {
@@ -461,6 +474,8 @@ try {
   assert.deepEqual(decisions, ["approve", "deny"]);
   console.log("Connector setup profiles, sign-in return, OAuth approval with a scoped grant, and denial passed.");
   console.log("Account and memory flows, two scoped keys, grant changes, rotation, revocation, audit log, and account isolation passed.");
+  }
+  }
 } finally {
   await browser.close();
   if (server) await new Promise(resolve => server.close(resolve));

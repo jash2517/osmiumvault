@@ -21,7 +21,7 @@ test("REST and MCP share memory, permissions, search and auditing", async t => {
   await db.exec(`CREATE SCHEMA vault;
     CREATE TABLE vault.provider_owned (label text PRIMARY KEY);
     INSERT INTO vault.provider_owned VALUES ('provider data');`);
-  for (const file of ["001_core.sql", "002_vectors.sql", "003_connections_import.sql", "004_memory_lifecycle.sql", "005_operations.sql", "006_byok.sql"]) {
+  for (const file of ["001_core.sql", "002_vectors.sql", "003_connections_import.sql", "004_memory_lifecycle.sql", "005_operations.sql", "006_byok.sql", "007_manual_graph.sql"]) {
     await db.exec(await readFile(new URL("../migrations/" + file, import.meta.url), "utf8"));
     if (file === "003_connections_import.sql") {
       await db.exec(`INSERT INTO osmiumvault.collections(id,owner_id,name)
@@ -159,6 +159,15 @@ test("REST and MCP share memory, permissions, search and auditing", async t => {
     const imported = (await json(await send("/memories", "GET", undefined, second)))[0];
     assert.notEqual(imported.id, memory.id);
     assert.equal(imported.content, memory.content);
+    const restoredHistory = await json(await send("/memories/" + imported.id + "/versions", "GET", undefined, second));
+    const sourceHistory = history.history.filter((entry: { memoryId: string }) => entry.memoryId === memory.id);
+    assert.ok(sourceHistory.length > 0);
+    assert.equal(restoredHistory.versions.length, sourceHistory.length);
+    assert.equal(restoredHistory.versions[0].snapshot.collectionId, imported.collectionId);
+    assert.equal(restoredHistory.revision, history.memories[0].revision);
+    const unsafeHistory = structuredClone(history);
+    unsafeHistory.history[0].snapshot.content = "password: example-secret";
+    assert.equal((await send("/import/json", "POST", unsafeHistory, second)).status, 422);
     const add = (title: string, content: string) => send("/memories", "POST",
       { title, content, tags: ["auth"], collectionId: imported.collectionId }, second);
     await json(await add("Session copy", imported.content), 201);
@@ -174,7 +183,16 @@ test("REST and MCP share memory, permissions, search and auditing", async t => {
     assert.ok(Array.isArray(narrow.nearDuplicates));
     const graph = await json(await send("/graph", "GET", undefined, second));
     assert.equal(graph.nodes.length, 3);
-    assert.equal(graph.links.length, 3);
+    assert.equal(graph.links.length, 0);
+    const [source,target] = graph.nodes.map((node: { id: string }) => node.id);
+    const link = { source,target };
+    assert.equal((await send("/graph/links","PUT",{ source,target:memory.id },second)).status,404);
+    assert.equal((await send("/graph/links","PUT",{ source,target:source },second)).status,400);
+    assert.equal((await send("/graph/links","PUT",link,second)).status,204);
+    assert.equal((await send("/graph/links","PUT",{ source:target,target:source },second)).status,204);
+    assert.equal((await json(await send("/graph","GET",undefined,second))).links.length,1);
+    assert.equal((await send("/graph/links","DELETE",link,second)).status,204);
+    assert.equal((await json(await send("/graph","GET",undefined,second))).links.length,0);
     assert.ok(graph.nodes.every((node: object) => !("content" in node)));
     const preview = await json(await send("/capture/preview", "POST", { chat: "JWT is required" }));
     assert.equal(preview.suggestions.length, 1);

@@ -8,7 +8,7 @@ import { z } from "zod";
 import { Problem, changes, collection, context, grants, guard, id, memory, search, toolKey } from "./input.js";
 import { serveMcp } from "./mcp.js";
 import { captureInput, captureResult, type Capture } from "./capture.js";
-import { graph, overviewQuery, transfer } from "./review.js";
+import { overviewQuery, transfer } from "./review.js";
 import { clientId, verifiedClaims, type ConnectorOAuth } from "./oauth.js";
 import { uploadedTranscripts } from "./vendor-upload.js";
 import { vendor, vendorTranscripts } from "./vendor-import.js";
@@ -26,6 +26,15 @@ const consentInput = z.discriminatedUnion("decision", [
   z.object({ decision: z.literal("deny") })
 ]);
 
+// User metadata is presentation-only and never determines authorization.
+const preferences = z.object({
+  defaultType: memory.shape.type.default("fact"),
+  defaultCollection: id.nullable().default(null),
+  density: z.enum(["comfortable", "compact"]).default("comfortable"),
+  staleDays: z.number().int().min(1).max(3650).default(90),
+  onboardingDone: z.boolean().default(false)
+});
+
 const credentials = z.object({ email: z.email().max(254), password: z.string().min(8).max(128) });
 const tokens = z.object({ token: z.string().min(1).max(8192), nonce: z.string().min(16).max(256) });
 const auditQuery = z.object({
@@ -35,6 +44,7 @@ const auditQuery = z.object({
 
 export function appFor(vault: Vault, auth: () => Auth, config: {
   metricsToken?: string; metrics?: () => Promise<object>; webhookDestinations?: ReadonlySet<string>;
+  savePreferences?: (token: string, settings: z.infer<typeof preferences>) => Promise<void>;
   ai?: AccountAI; oauth?: ConnectorOAuth; capture?: Capture; webOrigin: string; mcpOrigins: string[]; proxyHops: number; ready: () => Promise<unknown>;
 }) {
   const app = express();
@@ -114,7 +124,9 @@ export function appFor(vault: Vault, auth: () => Auth, config: {
     if (claims.client_id) throw new Problem(403, "Connector sessions are scoped to MCP");
     res.locals.actor = { ownerId: data.user.id };
     await vault.accountRequest(res.locals.actor);
-    res.locals.user = { id: data.user.id, email: data.user.email };
+    const parsed = preferences.safeParse(data.user.user_metadata?.osmiumvault);
+    res.locals.user = { id: data.user.id, email: data.user.email,
+      preferences: parsed.success ? parsed.data : preferences.parse({}) };
     next();
   });
 
@@ -122,6 +134,15 @@ export function appFor(vault: Vault, auth: () => Auth, config: {
     const { error } = await auth().admin.signOut(bearer(req), "local");
     if (error) throw new Problem(502, "Session logout failed");
     res.sendStatus(204);
+  });
+  api.put("/preferences", async (req, res) => {
+    const updated = preferences.strict().parse(req.body);
+    if (!config.savePreferences) throw new Problem(503, "Account preferences are unavailable");
+    if (updated.defaultCollection && !(await vault.collections(res.locals.actor))
+      .some(item => item.id === updated.defaultCollection)) throw new Problem(404, "Collection not found");
+    await config.savePreferences(bearer(req), updated);
+    await vault.recordAccess(res.locals.actor, "update_preferences");
+    res.json(updated);
   });
   api.get("/me", async (_req, res) => {
     await vault.recordAccess(res.locals.actor,"read_profile");
@@ -291,8 +312,18 @@ export function appFor(vault: Vault, auth: () => Auth, config: {
     res.type("text/markdown").send(lines.join("\n"));
   });
   api.get("/graph", async (req, res) => {
-    const { entries, truncated } = await vault.overview(res.locals.actor, overviewQuery.parse(req.query), "graph");
-    res.json({ ...graph(entries), truncated });
+    res.json(await vault.manualGraph(res.locals.actor, id.optional().parse(req.query.collectionId)));
+  });
+  const graphLink = z.object({ source: id, target: id });
+  api.put("/graph/links", async (req, res) => {
+    const { source,target } = graphLink.parse(req.body);
+    await vault.changeGraphLink(res.locals.actor,source,target,false);
+    res.sendStatus(204);
+  });
+  api.delete("/graph/links", async (req, res) => {
+    const { source,target } = graphLink.parse(req.body);
+    await vault.changeGraphLink(res.locals.actor,source,target,true);
+    res.sendStatus(204);
   });
   api.get("/hygiene", async (req, res) => {
     const options = overviewQuery.extend({ staleDays: z.coerce.number().int().min(1).max(3650).default(90) })
@@ -403,6 +434,7 @@ export function appFor(vault: Vault, auth: () => Auth, config: {
     else if (error instanceof z.ZodError) { status = 400; message = "Invalid request"; }
     else if (error.type === "entity.parse.failed") { status = 400; message = "Invalid JSON"; }
     else if (error.type === "entity.too.large") { status = 413; message = "Request too large"; }
+    else if (error.code === "23503") { status = 409; message = "This item is still in use. Move or unlink its memories, including archived ones, before deleting it."; }
     else if (["23001", "23503", "23505", "40001", "40P01"].includes(error.code)) {
       status = 409; message = "Operation conflicts with current vault state";
     } else console.error("Request failed", error.code ?? "unexpected");

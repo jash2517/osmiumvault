@@ -91,7 +91,13 @@ export class Worker {
     const text = memory.title + "\n" + memory.tags.join(", ") + "\n" + memory.content;
     const provider = await this.options.ai?.resolve(job.owner_id, job.ai_generation);
     const embed = provider?.embed ?? this.options.embed;
-    const vector = embed ? await embed(text) : null;
+    let vector: number[] | null = null;
+    try {
+      if (embed) vector = await embed(text);
+    } catch (error) {
+      if (!(error instanceof AiPaused)) throw error;
+      // Graph enrichment is local and remains useful when the provider pauses.
+    }
     if (vector && (vector.length !== 1536 || !vector.every(Number.isFinite))) throw new Error("Invalid embedding");
     const identifiers = text.match(/\b(?:[A-Z][a-z]+(?: [A-Z][a-z]+){1,2}|[A-Z]{2,8}|[A-Za-z]+[A-Z][A-Za-z]+)\b/g) ?? [];
     const entities = [...new Set(identifiers.map(item => item.toLowerCase()))].slice(0,30);
@@ -100,7 +106,13 @@ export class Worker {
       const match = "owner_id=$1 AND id=$2 AND title=$3 AND content=$4 AND tags=$5";
       const current = await db.query("SELECT 1 FROM osmiumvault.memories WHERE " + match + " FOR UPDATE", args);
       if (!current.rowCount) return;
-      if (vector) await db.query("UPDATE osmiumvault.memories SET embedding=$6 WHERE " + match, [...args,JSON.stringify(vector)]);
+      const activeProvider = !provider || (await db.query(
+        "SELECT 1 FROM osmiumvault.openai_keys WHERE owner_id=$1 AND generation=$2 AND status='enabled' FOR SHARE",
+        [job.owner_id,provider.generation]
+      )).rowCount;
+      if (vector && activeProvider) {
+        await db.query("UPDATE osmiumvault.memories SET embedding=$6 WHERE " + match, [...args,JSON.stringify(vector)]);
+      }
       await db.query("DELETE FROM osmiumvault.memory_entities WHERE memory_id=$1", [job.payload.memoryId]);
       await db.query("INSERT INTO osmiumvault.memory_entities(memory_id,entity) SELECT $1,unnest($2::text[])",
         [job.payload.memoryId,entities]);
@@ -158,8 +170,9 @@ export class Worker {
       report = await scanHealth(db,job.owner_id,null,90,200);
     } else {
       const { rows } = await db.query(`WITH changed AS (
-          SELECT unnest(memory_ids) AS memory_id,max(created_at) AS occurred_at
-          FROM osmiumvault.audit_log WHERE owner_id=$1 AND created_at >= $2::timestamptz-interval '7 days'
+          SELECT event.memory_id,max(created_at) AS occurred_at
+          FROM osmiumvault.audit_log CROSS JOIN LATERAL unnest(memory_ids) AS event(memory_id)
+          WHERE owner_id=$1 AND created_at >= $2::timestamptz-interval '7 days'
             AND created_at < $2::timestamptz AND action IN ('save_memory','edit_memory','import_memories',
               'undo_memory','merge_memory','restore_memory','accept_capture')
           GROUP BY memory_id

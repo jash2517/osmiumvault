@@ -2,6 +2,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { createClient } from "@supabase/supabase-js";
 import pg from "pg";
 import { z } from "zod";
+import { Problem } from "./input.js";
 import { appFor } from "./app.js";
 import { connectorOAuth } from "./oauth.js";
 import { AccountAI } from "./byok.js";
@@ -56,6 +57,15 @@ async function runWorker() {
 const workerRun = config.WORKER_MODE==="disabled" ? Promise.resolve() : runWorker();
 
 const app = appFor(new Vault(pool, undefined,{ ai, asyncEmbedding:true,requestsPerDay:config.DAILY_VAULT_REQUESTS }), auth, {
+  async savePreferences(token, settings) {
+    const response = await fetch(new URL("/auth/v1/user", config.SUPABASE_URL), {
+      method: "PUT", redirect: "error", signal: AbortSignal.timeout(10000),
+      headers: { apikey: config.SUPABASE_PUBLISHABLE_KEY, Authorization: "Bearer " + token,
+        "Content-Type": "application/json" },
+      body: JSON.stringify({ data: { osmiumvault: settings } })
+    });
+    if (!response.ok) throw new Problem(response.status === 401 ? 401 : 502, "Could not save account preferences");
+  },
   oauth: config.MCP_PUBLIC_URL ? connectorOAuth(config.MCP_PUBLIC_URL, config.SUPABASE_URL, config.SUPABASE_PUBLISHABLE_KEY) : undefined,
   ai,
   webhookDestinations:destinations,metricsToken:config.METRICS_TOKEN,
@@ -70,7 +80,7 @@ const app = appFor(new Vault(pool, undefined,{ ai, asyncEmbedding:true,requestsP
   mcpOrigins: config.MCP_ALLOWED_ORIGINS.split(",").map(value => value.trim()).filter(Boolean)
     .map(value => new URL(value).origin),
   proxyHops: config.TRUST_PROXY_HOPS,
-  ready: () => pool.query("SELECT m.embedding,m.revision,j.status,j.ai_generation,k.generation FROM osmiumvault.memories m,osmiumvault.jobs j,osmiumvault.openai_keys k LIMIT 0")
+  ready: () => pool.query("SELECT m.embedding,m.revision,j.status,j.ai_generation,k.generation,g.source_id FROM osmiumvault.memories m,osmiumvault.jobs j,osmiumvault.openai_keys k,osmiumvault.memory_links g LIMIT 0")
 });
 const server = config.WORKER_MODE==="standalone" ? undefined :
   app.listen(config.PORT, () => console.log("OsmiumVault backend listening on", config.PORT));

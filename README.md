@@ -76,7 +76,7 @@ Base URL `/v1`. After login, send `Authorization: Bearer <access_token>`. Sessio
 | GET /export/json or /export/md | Download the account's memories and collections |
 | POST /import/json | Restore a version 1 JSON export as the request body |
 | POST /capture/preview | Extract reviewable suggestions from `{chat}` |
-| GET /graph | Return memory nodes and shared-tag links |
+| GET /graph | Return memory nodes and manual links |
 | GET /hygiene | Report duplicates, possible conflicts, and stale memories |
 
 Grant access takes `read` or `write`. Write includes read. An empty grant list denies access to every collection. Moving a memory with a tool key requires write access to both collections. A collection with memories must be emptied before it can be deleted.

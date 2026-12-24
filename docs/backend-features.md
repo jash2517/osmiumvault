@@ -9,13 +9,13 @@
 - `GET /v1/memories/:id/versions` returns the current revision and up to 100 prior snapshots. `POST /v1/memories/:id/undo` takes `{"revision":1}` and records a new revision on restore.
 - `POST /v1/memories/:id/merge` takes `{"sourceId":"..."}`. The target retains its identity, merges content and tags, and inherits the higher importance and pin state. The source is archived. Both must be active and have the same collection and project. Review versions and restore the source if you need to reverse a merge.
 - `GET /v1/conflicts` provides a review queue. It flags comparable decision statements and same-title, different-content records in the same collection and project. Findings are candidates for review. Use `PATCH /v1/conflicts/:id` with `{"status":"dismissed"}` or `{"status":"resolved"}`. These check patterns and do not infer contradictions across arbitrary prose.
-- The JSON export includes projects, archived content, lifecycle metadata and revision snapshots. JSON import restores current memory records and project mappings. Revision snapshots are available in the export for inspection.
+- The JSON export includes projects, archived content, lifecycle metadata and revision snapshots. JSON import restores current memory records and their revision snapshots. Historical collection and project references are remapped to the destination account. A missing historical collection uses the restored memory's collection, and a missing historical project is cleared. Existing memories are skipped.
 
 ## Retrieval and audit
 
 - `GET /v1/memories` accepts `query`, `collectionId`, `projectId`, `toolId`, `tag`, `type`, `from`, `to`, `state`, `limit`, and `offset`. Date filters use creation time. The default state is active. Tool-originated saves keep their connection ID. Dashboard saves have no tool ID.
 - Hybrid ranking combines Postgres text rank, vector distance, recency and importance. Pinned records lead the unfiltered feed and receive a search ranking boost. Search has a short in-process cache partitioned by account, credential and filters, with a database-backed version invalidated on memory, project, collection and grant changes. Cache hits are audited.
-- `GET /v1/memories/:id/related` ranks accessible active records with shared tags or projects. Graph links use shared tags and worker-extracted entity names.
+- `GET /v1/memories/:id/related` ranks accessible active records with shared tags or projects. Graph links are manually managed. Use GET /v1/graph with an optional collectionId to fetch memory nodes and links. Send PUT or DELETE /v1/graph/links with a dashboard bearer token and { source, target } memory IDs. Both endpoints must belong to the account. Links are undirected and the graph works with AI disabled.
 - `POST /v1/context` and MCP `get_context` accept the search filters, a required `query`, and a `tokenBudget`. The builder fits ranked entries using a conservative UTF-8 byte estimate and falls back to summaries. The budget applies to the entries, with a response envelope added around them.
 - MCP supports the original tool names plus `search_memory`, `update_memory`, `get_context`, `list_collections`, `archive_memory`, and `restore_memory`. MCP credentials can only discover active entries and granted collections. They can explicitly restore an archived memory if they have write permission.
 - Audit records cover vault retrieval and mutation paths, including cache hits, a tool's returned memory IDs, authenticated tool-handler failures and background maintenance. It does not store auth tokens, raw request bodies, or unauthenticated attempts.
@@ -89,3 +89,29 @@ An opt-in private collection could encrypt title, summary, content, and version 
 - **Export and restore** would offer a clearly marked plaintext JSON/Markdown export after reauthentication. A separate encrypted backup would preserve confidentiality and require authorized key access to restore.
 
 This design awaits a decision on searchable metadata, encrypted backup, and external-provider access before implementation.
+
+## My Vault preferences and local checks
+
+Signed-in users read preferences through GET /v1/me and replace them with PUT /v1/preferences. The API stores the following defaults under the Supabase user metadata field `osmiumvault`.
+
+```json
+{
+  "defaultType": "fact",
+  "defaultCollection": null,
+  "density": "comfortable",
+  "staleDays": 90,
+  "onboardingDone": false
+}
+```
+
+Density can also be `compact`. Stale days range from 1 to 3650. A non-null default collection must belong to the account. These settings only affect presentation and input defaults. Collection permissions are checked independently.
+
+After building the frontend, run the following from the repository root with Playwright Chromium installed. Set CHROME_PATH if using a custom Chromium executable. The two suites use isolated data and simulated identity and AI services. They skip plugin checks.
+
+```powershell
+$env:WORKSPACE_ONLY = '1'
+node --import tsx test/website-auth.mjs
+$env:WORKSPACE_ONLY = 'core'
+node --import tsx test/website-auth.mjs
+Remove-Item Env:WORKSPACE_ONLY
+```

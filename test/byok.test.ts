@@ -62,4 +62,13 @@ test("BYOK isolates owners, jobs, cached vectors and billing failures", async t 
   await worker.step();
   assert.equal(calls.length, 5);
   assert.equal((await ai.status(a.ownerId)).status, "off");
+
+  await ai.change(a.ownerId, "graph-fixture");
+  failure = 429;
+  const graphMemory = await save("NASA Observatory");
+  assert.equal(await worker.step(), true);
+  assert.equal((await ai.status(a.ownerId)).status, "credits");
+  const { rows: entities } = await db.query(
+    "SELECT entity FROM osmiumvault.memory_entities WHERE memory_id=$1", [graphMemory.id]);
+  assert.ok(entities.some((row: { entity: string }) => row.entity === "nasa"));
 });

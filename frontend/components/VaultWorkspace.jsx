@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { privateRequest } from "../lib/vault-session";
 
-function Resource({ path, onUnauthorized, children }) {
+export function Resource({ path, onUnauthorized, children }) {
   const [result, setResult] = useState({});
   const [retry, setRetry] = useState(0);
   useEffect(() => {
@@ -87,140 +87,211 @@ export function History({ memory, onUnauthorized, change, disabled }) {
 }
 
 function Constellation({ graph, onUnauthorized }) {
-  const [focus, setFocus] = useState(graph.nodes[0]?.id);
-  if (!focus) return <p>No active memories in this view.</p>;
-  const nodes = new Map(graph.nodes.map((node) => [node.id, node]));
-  const links = graph.links
-    .filter((link) => link.source === focus || link.target === focus)
-    .map((link) => ({
-      node: nodes.get(link.source === focus ? link.target : link.source),
-      labels: [...new Set([...link.tags, ...link.entities])],
-    }));
-  const orbit = links.slice(0, 12);
+  const [selected, setSelected] = useState("");
+  const [target, setTarget] = useState("");
+  const [links, setLinks] = useState(graph.links);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState("");
+  const [zoom, setZoom] = useState(1);
+  const columns = Math.max(1, Math.ceil(Math.sqrt(graph.nodes.length)));
+  const width = Math.max(520, columns * 145 + 80);
+  const height = Math.max(
+    360,
+    Math.ceil(graph.nodes.length / columns) * 116 + 90,
+  );
+  const positions = new Map(
+    graph.nodes.map((node, index) => [
+      node.id,
+      {
+        x: 95 + (index % columns) * 145 + Math.sin(index * 2) * 18,
+        y: 85 + Math.floor(index / columns) * 116 + Math.cos(index * 3) * 22,
+      },
+    ]),
+  );
+  const neighbors = links.flatMap(({ source, target }) =>
+    source === selected ? [target] : target === selected ? [source] : [],
+  );
+  const active = graph.nodes.find((node) => node.id === selected);
+  const existing = neighbors.includes(target);
+
+  async function changeLink(event) {
+    event.preventDefault();
+    setBusy(true);
+    setStatus("");
+    const [source, destination] = [selected, target].sort();
+    try {
+      await privateRequest("/graph/links", {
+        method: existing ? "DELETE" : "PUT",
+        body: { source, target: destination },
+      });
+      setLinks((current) =>
+        existing
+          ? current.filter(
+              (link) => link.source !== source || link.target !== destination,
+            )
+          : [...current, { source, target: destination }],
+      );
+      setStatus(existing ? "Connection removed." : "Memories connected.");
+    } catch (error) {
+      if (error.status === 401) onUnauthorized();
+      else setStatus(error.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function selectMemory(id) {
+    setSelected(id);
+    setTarget("");
+    setStatus("");
+  }
+
   return (
-    <>
-      <p className="account-note">
-        {nodes.size} memories · {graph.links.length} links by shared tags and
-        entities{graph.truncated ? " · Latest 200 only" : ""}
-      </p>
-      <label>
-        Focus memory
-        <select
-          value={focus}
-          onChange={(event) => setFocus(event.target.value)}
-        >
-          {graph.nodes.map((node) => (
-            <option key={node.id} value={node.id}>
-              {node.title}
-            </option>
-          ))}
-        </select>
-      </label>
-      <div className="vault-orbit">
-        <svg viewBox="0 0 300 300" aria-hidden="true">
-          <circle
-            cx="150"
-            cy="150"
-            r="120"
-            fill="none"
-            stroke="var(--line)"
-            strokeDasharray="2 6"
+    <div className="memory-network">
+      <div className="network-toolbar">
+        <span>
+          {graph.nodes.length} memories · {links.length} connections
+        </span>
+        <label>
+          Zoom{" "}
+          <input
+            type="range"
+            min=".5"
+            max="1.5"
+            step=".1"
+            value={zoom}
+            onChange={(event) => setZoom(Number(event.target.value))}
           />
-          {orbit.map(({ node }, i) => {
-            const angle = (i * 2 * Math.PI) / orbit.length - Math.PI / 2;
-            const x = 150 + 120 * Math.cos(angle),
-              y = 150 + 120 * Math.sin(angle);
+        </label>
+      </div>
+      <div
+        className="network-viewport"
+        tabIndex={0}
+        aria-label="Scrollable memory graph"
+      >
+        <div
+          className="network-plane"
+          style={{ width: width * zoom, height: height * zoom }}
+        >
+          <svg
+            aria-hidden="true"
+            preserveAspectRatio="none"
+            style={{ width: width * zoom, height: height * zoom }}
+            viewBox={`0 0 ${width} ${height}`}
+          >
+            {links.map(({ source, target }) => {
+              const a = positions.get(source);
+              const b = positions.get(target);
+              return (
+                <line
+                  key={source + target}
+                  x1={a.x}
+                  y1={a.y}
+                  x2={b.x}
+                  y2={b.y}
+                  className={
+                    source === selected || target === selected
+                      ? "network-edge-active"
+                      : ""
+                  }
+                />
+              );
+            })}
+          </svg>
+          {graph.nodes.map((node) => {
+            const { x, y } = positions.get(node.id);
             return (
-              <g
+              <button
                 key={node.id}
-                onClick={() => setFocus(node.id)}
-                style={{ cursor: "pointer" }}
+                type="button"
+                className="network-node"
+                style={{ left: x * zoom, top: y * zoom }}
+                aria-pressed={selected === node.id}
+                data-linked={neighbors.includes(node.id)}
+                data-archived={Boolean(node.archivedAt)}
+                disabled={busy}
+                title={node.title}
+                onClick={() => selectMemory(node.id)}
               >
-                <title>{node.title}</title>
-                <path
-                  d={`M150 150 L${x} ${y}`}
-                  stroke="var(--ice)"
-                  opacity=".43"
-                />
-                <circle
-                  cx={x}
-                  cy={y}
-                  r="14"
-                  fill="#112634"
-                  stroke="var(--ice)"
-                />
-                <text
-                  x={x}
-                  y={y + 4}
-                  textAnchor="middle"
-                  fontSize="12"
-                  fill="white"
-                >
-                  {i + 1}
-                </text>
-              </g>
+                <span aria-hidden="true" className="network-bulb" />
+                <span className="network-label">{node.title}</span>
+              </button>
             );
           })}
-          <circle
-            cx="150"
-            cy="150"
-            r="9"
-            fill="var(--gold)"
-            style={{ filter: "drop-shadow(0 0 9px var(--gold))" }}
-          />
-        </svg>
-        <div>
-          <Resource
-            key={focus}
-            path={"/memories/" + focus}
-            onUnauthorized={onUnauthorized}
-          >
-            {(item) => (
-              <>
-                <h3>{item.title}</h3>
-                <p>{item.content}</p>
-              </>
-            )}
-          </Resource>
-          <h4>{links.length} related memories</h4>
-          {links.length > 12 && <small>First 12 shown on the graph</small>}
-          {links.map(({ node, labels }, i) => (
-            <button key={node.id} onClick={() => setFocus(node.id)}>
-              {i + 1}. {node.title}
-              <br />
-              <span className="account-note">{labels.join(" · ")}</span>
-            </button>
-          ))}
+          {!graph.nodes.length && <p>Save a memory to start your graph.</p>}
         </div>
       </div>
-    </>
+      {graph.nodes.length > 0 && (
+        <form className="network-editor" onSubmit={changeLink}>
+          <h3>{active?.title ?? "Choose a memory to connect"}</h3>
+          <label>
+            First memory{" "}
+            <select
+              value={selected}
+              disabled={busy}
+              onChange={(event) => selectMemory(event.target.value)}
+            >
+              <option value="">Choose a memory</option>
+              {graph.nodes.map((node) => (
+                <option key={node.id} value={node.id}>
+                  {node.title}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Second memory{" "}
+            <select
+              value={target}
+              disabled={!selected || busy}
+              onChange={(event) => {
+                setTarget(event.target.value);
+                setStatus("");
+              }}
+            >
+              <option value="">Choose a memory</option>
+              {graph.nodes
+                .filter((node) => node.id !== selected)
+                .map((node) => (
+                  <option key={node.id} value={node.id}>
+                    {node.title}
+                    {neighbors.includes(node.id) ? " (connected)" : ""}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <button className="primary" disabled={!selected || !target || busy}>
+            {existing ? "Remove connection" : "Connect memories"}
+          </button>
+          {status && <p role="status">{status}</p>}
+        </form>
+      )}
+    </div>
   );
 }
 
 export function Graph({ collections, onUnauthorized }) {
   const [collection, setCollection] = useState("");
   return (
-    <section className="memory-editor">
+    <section className="vault-panel graph-panel">
       <h2>Memory graph</h2>
       <label>
-        Collection
+        Collection{" "}
         <select
           value={collection}
-          onChange={(e) => setCollection(e.target.value)}
+          onChange={(event) => setCollection(event.target.value)}
         >
           <option value="">All collections</option>
-          {collections.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
+          {collections.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.name}
             </option>
           ))}
         </select>
       </label>
       <Resource
         key={collection}
-        path={
-          "/graph?limit=200" + (collection ? "&collectionId=" + collection : "")
-        }
+        path={collection ? "/graph?collectionId=" + collection : "/graph"}
         onUnauthorized={onUnauthorized}
       >
         {(graph) => (
