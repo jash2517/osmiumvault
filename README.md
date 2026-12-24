@@ -4,7 +4,7 @@ OsmiumVault keeps project decisions, preferences, and other durable memories in 
 
 ## Install the OsmiumVault plugin
 
-You need GitHub read access to `jash2517/osmiumvault` and a running local OsmiumVault backend at `http://127.0.0.1:3001`. In **My Vault → Connected tools**, create a separate tool key for each client. Grant **Read and write** for saving memories or **Read only** for recall.
+You need GitHub read access to `jash2517/osmiumvault` and an OsmiumVault account. Version **1.0.1** connects to `https://osmiumvault-api.onrender.com/mcp`. In [**My Vault**](https://osmiumvault.onrender.com/vault) open **Connected tools → Advanced setup** to create or manage a separate scoped key for each client. Grant **Read and write** for saving memories or **Read only** for recall. Existing users should refresh or reinstall the plugin and start a fresh client session to load the new endpoint.
 
 ### Claude Code
 
@@ -138,7 +138,7 @@ The Next.js website includes the public demo, signup, login, a private memory wo
 
 ## Client plugins
 
-[Installation and usage](docs/plugins.md). Run `npm run plugins:build` for local development. For hosting, run `npm run plugins:build -- https://YOUR-API/mcp`. Commit the generated manifests and skills alongside the application in the private jash2517/osmiumvault repository. Verify the endpoint before distributing it. Use individual scoped grants for each tool. The release needs a licensing decision and a published privacy policy before public directory submission.
+[Installation and usage](docs/plugins.md). Run `npm run plugins:build` to regenerate the hosted packages. For a separate local build, run `npm run plugins:build -- http://127.0.0.1:3001/mcp dist/local-plugins`. Use individual scoped grants for each tool. Public directory submission is a separate release.
 
 On Windows set CLAUDE_BIN and AGY_BIN if needed, then run `pwsh -NoProfile -File scripts/test-plugins.ps1` from the project root. Copy the printed LIVE_PLUGIN_PROFILE path into the environment for the optional local sandbox smoke test. With the local API and site running, set LIVE_LOCAL_BROWSER=1, CHROME_PATH and the sandbox credentials described above. Run npm run verify:live. This validates installed manifests and uses SDK clients with disposable keys. Vendor chat inference and GitHub-hosted installs require separate checks.
 

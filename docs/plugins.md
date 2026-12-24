@@ -1,6 +1,6 @@
 # OsmiumVault
-MCP endpoint **http://127.0.0.1:3001/mcp**
-Local development release. Run the OsmiumVault backend on this computer before connecting. Installing these plugins alone does not start the server.
+MCP endpoint **https://osmiumvault-api.onrender.com/mcp**
+This release uses the hosted OsmiumVault backend. Manage scoped tool keys in [My Vault](https://osmiumvault.onrender.com/vault).
 
 This private repository requires GitHub read access. If your client cannot authenticate to GitHub, clone the repository with Git first and install from the clean checkout. Never install directly from a working folder containing secrets.
 

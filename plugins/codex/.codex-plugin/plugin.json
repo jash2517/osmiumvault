@@ -1,6 +1,6 @@
 {
   "name": "osmiumvault",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Save decisions in My Vault and recall shared memories across coding assistants.",
   "author": {
     "name": "OsmiumVault"

@@ -1,7 +1,7 @@
 import { mkdir, writeFile, copyFile } from "node:fs/promises";
 import { resolve, dirname } from "node:path";
 
-const endpoint = new URL(process.argv[2] || "http://127.0.0.1:3001/mcp");
+const endpoint = new URL(process.argv[2] || "https://osmiumvault-api.onrender.com/mcp");
 const local = ["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname);
 if (endpoint.href !== endpoint.origin + "/mcp" ||
     !(endpoint.protocol === "https:" || (local && endpoint.protocol === "http:"))) {
@@ -11,7 +11,7 @@ const root = resolve(process.argv[3] || ".");
 const url = endpoint.href;
 const name = "osmiumvault";
 const description = "Save decisions in My Vault and recall shared memories across coding assistants.";
-const manifest = { name, version: "1.0.0", description, author: {name: "OsmiumVault"} };
+const manifest = { name, version: "1.0.1", description, author: {name: "OsmiumVault"} };
 const market = "osmiumvault-tools";
 async function put(file, data) {
   const path = resolve(root,file);
@@ -69,7 +69,7 @@ for (const prefix of ["","plugins/claude/","plugins/codex/"]) {
 }
 await put("docs/plugins.md",`# OsmiumVault
 MCP endpoint **${url}**
-${local ? "Local development release. Run the OsmiumVault backend on this computer before connecting. Installing these plugins alone does not start the server." : "Verify this endpoint belongs to your trusted OsmiumVault service before connecting."}
+${local ? "Local development release. Run the OsmiumVault backend on this computer before connecting. Installing these plugins alone does not start the server." : "This release uses the hosted OsmiumVault backend. Manage scoped tool keys in [My Vault](https://osmiumvault.onrender.com/vault)."}
 
 This private repository requires GitHub read access. If your client cannot authenticate to GitHub, clone the repository with Git first and install from the clean checkout. Never install directly from a working folder containing secrets.
 
