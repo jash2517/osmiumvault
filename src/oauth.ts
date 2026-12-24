@@ -27,7 +27,7 @@ export type ConnectorOAuth = {
 };
 
 const authorizationDetails = z.object({
-  authorization_id: z.uuid(),
+  authorization_id: z.string().regex(/^[a-zA-Z0-9_-]{16,128}$/),
   client: z.object({ id: clientId, name: z.string().nullable().optional() }).passthrough(),
   user: z.object({ id: z.uuid() }).passthrough(),
   scope: z.string(),
