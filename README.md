@@ -2,6 +2,46 @@
 
 OsmiumVault keeps project decisions, preferences, and other durable memories in one private vault. The REST API and the remote MCP endpoint run in a single Node service, share the same authorization and memory logic, and use one Postgres database. The Next.js workspace uses the REST contract below. See [backend features](docs/backend-features.md) for lifecycle APIs, worker setup, connectors, the CLI, and the encryption design.
 
+## Install the OsmiumVault plugin
+
+You need GitHub read access to `jash2517/osmiumvault` and a running local OsmiumVault backend at `http://127.0.0.1:3001`. In **My Vault → Connected tools**, create a separate tool key for each client. Grant **Read and write** for saving memories or **Read only** for recall.
+
+### Claude Code
+
+Run these commands in Claude Code chat.
+
+```text
+/plugin marketplace add jash2517/osmiumvault
+/plugin install osmiumvault@osmiumvault-tools
+/plugin configure osmiumvault@osmiumvault-tools
+/reload-plugins
+```
+
+Paste the Claude Code tool key when prompted.
+
+### Codex CLI
+
+Run these commands in your terminal.
+
+```bash
+codex plugin marketplace add https://github.com/jash2517/osmiumvault.git
+codex plugin add osmiumvault@osmiumvault-tools
+```
+
+Set `OSMIUM_CODEX_KEY` privately in the environment that launches Codex, then start a fresh Codex session.
+
+### Antigravity CLI
+
+```bash
+agy plugin install https://github.com/jash2517/osmiumvault
+```
+
+Open `/plugin` in Antigravity chat, select **OsmiumVault**, turn it on, and paste its scoped key.
+
+### Other MCP clients
+
+Claude Desktop, Cursor, Gemini CLI, ChatGPT, and other MCP clients use their own connector setup. Open **My Vault → Connected tools** for copy-paste configurations. Hosted connectors need a reachable HTTPS backend. See the [plugin and handoff guide](docs/plugins.md) and the [client setup matrix](docs/backend-features.md#cli-extension-and-connectors).
+
 ## Run locally
 
 1. Install Node.js 22 or newer. Run `npm ci`.
