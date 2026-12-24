@@ -53,6 +53,8 @@ The package exposes an `osmium` binary when installed. `save --file <path>` acce
 | Claude web | Add the deployed URL as an OAuth remote connector, complete consent, and test retrieval with a narrowly scoped collection. [Claude custom connectors](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp) |
 | ChatGPT | Add the deployed endpoint in the custom MCP setup, enter OAuth details as required, and test discovery, consent, refresh and revocation. [ChatGPT custom MCP](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) |
 
+Use npm run osmium -- status with OSMIUM_URL to check readiness without a tool credential.
+
 Use a different key or OAuth connection for each client so its audit events and revocation are independent. In My Vault, open **Connected tools** for the client-specific configuration and to issue a scoped key. For Claude Code, merge the shown entry into the project's `.mcp.json`, set `OSMIUM_TOOL_KEY` in the launching terminal, and approve the project MCP server when Claude Code prompts. Run `claude mcp list` from that project to check the connection. Use a sandbox collection when asking Claude Code to call `list_collections` or `search_memory`.
 
 ### Claude Desktop to Antigravity handoff

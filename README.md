@@ -147,3 +147,17 @@ The Next.js website includes the public demo, signup, login, a private memory wo
 [Installation and usage](docs/plugins.md). Run `npm run plugins:build` for local development. For hosting, run `npm run plugins:build -- https://YOUR-API/mcp`. Commit the generated manifests and skills alongside the application in the private jash2517/osmiumvault repository. Verify the endpoint before distributing it. Use individual scoped grants for each tool. The release needs a licensing decision and a published privacy policy before public directory submission.
 
 On Windows set CLAUDE_BIN and AGY_BIN if needed, then run `pwsh -NoProfile -File scripts/test-plugins.ps1` from the project root. Copy the printed LIVE_PLUGIN_PROFILE path into the environment for the optional local sandbox smoke test. With the local API and site running, set LIVE_LOCAL_BROWSER=1, CHROME_PATH and the sandbox credentials described above. Run npm run verify:live. This validates installed manifests and uses SDK clients with disposable keys. Vendor chat inference and GitHub-hosted installs require separate checks.
+
+
+## Run the backend locally with Docker
+
+Docker Compose packages the API and embedded worker. It uses the PostgreSQL and Supabase Auth settings in the root `.env`. For local testing, point these settings at a sandbox Supabase project. The migration service uses the same database as the API and applies pending migrations before the API starts.
+
+```powershell
+docker compose config --quiet
+docker compose up --build -d
+$env:OSMIUM_URL = "http://127.0.0.1:3001"
+npm.cmd run osmium -- status
+```
+
+If port 3001 is in use, set `OSMIUM_HOST_PORT` to another port before starting Compose and update the frontend's backend URL. Start the frontend separately from `frontend/` with `npm.cmd run dev`.

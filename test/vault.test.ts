@@ -344,6 +344,7 @@ test("REST and MCP share memory, permissions, search and auditing", async t => {
     const cli = (args: string[]) => promisify(execFile)(process.execPath,
       [fileURLToPath(new URL("../scripts/osmium.mjs",import.meta.url)),...args],
       { env:{ ...process.env,OSMIUM_URL:base,OSMIUM_TOOL_KEY:rotated.token },timeout:5000 });
+    assert.match((await cli(["status"])).stdout,/OsmiumVault is ready/);
     assert.ok(JSON.parse((await cli(["search","JWT"])).stdout).some((result: { id:string }) => result.id===memory.id));
     assert.equal((await send("/tool-keys/" + key.id + "/grants","PUT",[{ collectionId:project.id,access:"write" }])).status,204);
     const cliSave = JSON.parse((await promisify(execFile)(process.execPath,

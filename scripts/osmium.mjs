@@ -2,7 +2,7 @@
 import { readFile } from "node:fs/promises";
 
 const [command, ...args] = process.argv.slice(2);
-const usage = "osmium save <text> | osmium save --file <path> | osmium search <query> | osmium config <client>";
+const usage = "osmium save <text> | osmium save --file <path> | osmium search <query> | osmium status | osmium config <client>";
 
 function config(client, url) {
   const endpoint = new URL("/mcp",url).href;
@@ -26,6 +26,14 @@ async function main() {
   if (base.username || base.password ||
       (base.protocol!=="https:" && !(base.protocol==="http:" && ["localhost","127.0.0.1"].includes(base.hostname)))) {
     throw new Error("Use an HTTPS backend URL or a local test URL.");
+  }
+  if (command === "status") {
+    const response = await fetch(new URL("/ready", base), {
+      redirect: "error", signal: AbortSignal.timeout(10000)
+    });
+    if (!response.ok) throw new Error("Vault is unavailable (HTTP " + response.status + ").");
+    console.log("OsmiumVault is ready.");
+    return;
   }
   if (command==="config") { console.log(JSON.stringify(config(args[0],base),null,2)); return; }
   if (!OSMIUM_TOOL_KEY) throw new Error("Set OSMIUM_TOOL_KEY to a scoped tool key.");

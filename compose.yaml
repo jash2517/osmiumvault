@@ -1,0 +1,24 @@
+x-backend: &backend
+  image: osmiumvault-backend:local
+  build: .
+  env_file: .env
+
+services:
+  migrate:
+    <<: *backend
+    command: ["node", "dist/migrate.js"]
+  api:
+    <<: *backend
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      PORT: "3001"
+      WORKER_MODE: embedded
+    ports:
+      - "127.0.0.1:${OSMIUM_HOST_PORT:-3001}:3001"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/ready',{signal:AbortSignal.timeout(5000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 6s
+      retries: 5
