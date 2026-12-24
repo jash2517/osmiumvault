@@ -138,7 +138,9 @@ export function Organizer({
 }
 
 export function SetupGuide({ collections, tools, go, savePreferences, busy }) {
-  const ready = tools.some((tool) => !tool.revokedAt && tool.grants.length);
+  const ready = tools.some(
+    (tool) => tool.oauthClientId && !tool.revokedAt && tool.grants.length,
+  );
   return (
     <section className="vault-panel">
       <h2>Getting started</h2>
@@ -158,11 +160,11 @@ export function SetupGuide({ collections, tools, go, savePreferences, busy }) {
         <article className="vault-record">
           <h3>02 · Grant access</h3>
           <p>
-            {ready ? "A tool already has access. " : ""}Give each assistant a
-            separate key. Choose read and write for the first tool and read only
-            for the second.
+            {ready ? "A tool already has access. " : ""}Connect each assistant
+            and approve its collections. Choose read and write for the first app
+            and read only for the second.
           </p>
-          <button onClick={() => go("Connected tools")}>Set up keys</button>
+          <button onClick={() => go("Connected tools")}>Connect a tool</button>
         </article>
         <article className="vault-record">
           <h3>03 · Copy the configuration</h3>
@@ -311,7 +313,9 @@ export function Settings({
         </fieldset>
       </form>
       <div className="vault-actions">
-        <button onClick={() => go("Connected tools")}>Manage API keys</button>
+        <button onClick={() => go("Connected tools")}>
+          Manage connections
+        </button>
         <button onClick={() => go("Getting started")}>Setup guide</button>
       </div>
       <details className="vault-record danger-zone">

@@ -2,10 +2,7 @@
   "mcpServers": {
     "osmiumvault": {
       "type": "http",
-      "url": "https://osmiumvault-api.onrender.com/mcp",
-      "headers": {
-        "Authorization": "Bearer ${user_config.vault_key}"
-      }
+      "url": "https://osmiumvault-api.onrender.com/mcp"
     }
   }
 }

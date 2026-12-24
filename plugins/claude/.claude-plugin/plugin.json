@@ -1,17 +1,8 @@
 {
   "name": "osmiumvault",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Save decisions in My Vault and recall shared memories across coding assistants.",
   "author": {
     "name": "OsmiumVault"
-  },
-  "userConfig": {
-    "vault_key": {
-      "type": "string",
-      "title": "OsmiumVault tool key",
-      "description": "Create a dedicated scoped key in My Vault → Connected tools. Grant only the collections you need.",
-      "required": true,
-      "sensitive": true
-    }
   }
 }

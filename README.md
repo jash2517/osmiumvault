@@ -4,7 +4,7 @@ OsmiumVault keeps project decisions, preferences, and other durable memories in 
 
 ## Install the OsmiumVault plugin
 
-You need GitHub read access to `jash2517/osmiumvault` and an OsmiumVault account. Version **1.0.1** connects to `https://osmiumvault-api.onrender.com/mcp`. In [**My Vault**](https://osmiumvault.onrender.com/vault) open **Connected tools → Advanced setup** to create or manage a separate scoped key for each client. Grant **Read and write** for saving memories or **Read only** for recall. Existing users should refresh or reinstall the plugin and start a fresh client session to load the new endpoint.
+You need GitHub read access to `jash2517/osmiumvault` and an OsmiumVault account. The 1.1.0 OAuth release connects to `https://osmiumvault-api.onrender.com/mcp`. After installing, open the plugin in your AI app and follow its sign-in prompt. Approve only the collections it needs. Use **Read and write** for the saving app and **Read only** for the recall app. This flow requires OAuth to be enabled on the host.
 
 ### Claude Code
 
@@ -13,11 +13,10 @@ Run these commands in Claude Code chat.
 ```text
 /plugin marketplace add jash2517/osmiumvault
 /plugin install osmiumvault@osmiumvault-tools
-/plugin configure osmiumvault@osmiumvault-tools
 /reload-plugins
 ```
 
-Paste the Claude Code tool key when prompted.
+Open `/mcp` and authenticate OsmiumVault when prompted. In the Claude plugin interface, use **Connect**.
 
 ### Codex CLI
 
@@ -28,7 +27,7 @@ codex plugin marketplace add https://github.com/jash2517/osmiumvault.git
 codex plugin add osmiumvault@osmiumvault-tools
 ```
 
-Set `OSMIUM_CODEX_KEY` privately in the environment that launches Codex, then start a fresh Codex session.
+Start a fresh Codex session and complete browser sign-in for the installed OsmiumVault server.
 
 ### Antigravity CLI
 
@@ -36,11 +35,11 @@ Set `OSMIUM_CODEX_KEY` privately in the environment that launches Codex, then st
 agy plugin install https://github.com/jash2517/osmiumvault
 ```
 
-Open `/plugin` in Antigravity chat, select **OsmiumVault**, turn it on, and paste its scoped key.
+Open `/mcp` in Antigravity chat and select **Authenticate** for OsmiumVault.
 
 ### Other MCP clients
 
-Claude Desktop, Cursor, Gemini CLI, ChatGPT, and other MCP clients use their own connector setup. Open **My Vault → Connected tools** for copy-paste configurations. Hosted connectors need a reachable HTTPS backend. See the [plugin and handoff guide](docs/plugins.md) and the [client setup matrix](docs/backend-features.md#cli-extension-and-connectors).
+OAuth support depends on the client. See the [plugin and handoff guide](docs/plugins.md).
 
 ## Run locally
 

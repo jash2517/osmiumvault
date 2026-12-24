@@ -7,6 +7,7 @@ import { appFor } from "./app.js";
 import { connectorOAuth } from "./oauth.js";
 import { Vault } from "./vault.js";
 import { Worker } from "./worker.js";
+import { databaseErrorCode } from "./database-diagnostics.js";
 
 const config = z.object({
   PORT: z.coerce.number().int().positive().max(65535).default(3001),
@@ -23,7 +24,9 @@ const config = z.object({
   METRICS_TOKEN: z.string().refine(value => value.length===0 || value.length>=32,"Metrics token must contain at least 32 characters").optional()
 }).parse(process.env);
 const pool = new pg.Pool({ connectionString: config.DATABASE_URL, connectionTimeoutMillis: 5000 });
-pool.on("error", error => console.error("Idle database connection failed", (error as NodeJS.ErrnoException).code ?? "unexpected"));
+pool.on("error", error => console.error(JSON.stringify({
+  level: "error", event: "database_idle_connection_failed", dbCode: databaseErrorCode(error)
+})));
 const auth = () => createClient(config.SUPABASE_URL, config.SUPABASE_PUBLISHABLE_KEY, {
   auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
 }).auth;
@@ -44,8 +47,10 @@ async function runWorker() {
         scheduledAt = Date.now()+60000;
       }
       if (!(await worker.step())) await delay(1000);
-    } catch {
-      console.error(JSON.stringify({ level:"error",event:"worker_poll_failed" }));
+    } catch (error) {
+      console.error(JSON.stringify({
+        level: "error", event: "worker_poll_failed", dbCode: databaseErrorCode(error)
+      }));
       await delay(5000);
     }
   }

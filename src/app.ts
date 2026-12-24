@@ -9,6 +9,7 @@ import { serveMcp } from "./mcp.js";
 import { overviewQuery, transfer } from "./review.js";
 import { clientId, verifiedClaims, type ConnectorOAuth } from "./oauth.js";
 import { Vault } from "./vault.js";
+import { databaseErrorCode } from "./database-diagnostics.js";
 
 type Auth = Pick<SupabaseClient["auth"], "getUser" | "signUp" | "signInWithPassword" | "signInWithIdToken" | "refreshSession" | "admin">;
 export function bearer(req: Request) {
@@ -84,7 +85,12 @@ export function appFor(vault: Vault, auth: () => Auth, config: {
   }
   app.get("/ready", async (_req, res) => {
     try { await config.ready(); res.json({ status: "ready" }); }
-    catch { res.status(503).json({ status: "unavailable" }); }
+    catch (error) {
+      console.error(JSON.stringify({
+        level: "error", event: "database_readiness_failed", dbCode: databaseErrorCode(error)
+      }));
+      res.status(503).json({ status: "unavailable" });
+    }
   });
   app.post("/v1/auth/register", async (req, res) => {
     const { data, error } = await auth().signUp({
@@ -322,6 +328,7 @@ export function appFor(vault: Vault, auth: () => Auth, config: {
   app.use("/v1", api);
 
   app.all("/mcp", async (req, res) => {
+    if (oauth && req.method === "GET" && !req.get("authorization")) bearer(req);
     if (req.method !== "POST") {
       res.set("Allow", "POST").status(405).json({ jsonrpc: "2.0", id: null,
         error: { code: -32000, message: "Method not allowed" } });

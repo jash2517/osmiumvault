@@ -1,8 +1,7 @@
 {
   "mcpServers": {
     "osmiumvault": {
-      "url": "https://osmiumvault-api.onrender.com/mcp",
-      "bearer_token_env_var": "OSMIUM_CODEX_KEY"
+      "url": "https://osmiumvault-api.onrender.com/mcp"
     }
   }
 }

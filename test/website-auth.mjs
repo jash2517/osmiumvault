@@ -229,10 +229,7 @@ try {
   assert.equal(await page.getByRole("button", { name: "Review inbox", exact: true }).count(), 0);
   await sectionButton("Connected tools").click();
   await page.getByRole("heading", { name: "Connect an AI tool" }).waitFor();
-  const createKeyButton = sectionButton("Create API key");
-  assert.ok(!(await createKeyButton.isVisible()));
-  await page.getByText("Advanced setup", { exact: true }).click();
-  await createKeyButton.waitFor();
+  assert.equal(await sectionButton("Create API key").count(), 0);
   await sectionButton("Audit log").click();
   const auditView = page.getByRole("combobox", { name: "Audit activity view" });
   assert.equal(await auditView.inputValue(), "important");
@@ -249,6 +246,10 @@ try {
     await page.goto("https://demo.test/vault");
     await sectionButton("Connected tools").click();
     await page.getByRole("heading", { name: "Test remote connector" }).waitFor();
+    await sectionButton("Disconnect").click();
+    await sectionButton("Confirm disconnection").click();
+    await page.getByText("AI tool disconnected.", { exact: true }).waitFor();
+    await page.getByText("Disconnected", { exact: true }).waitFor();
   }
 
   if (process.env.WORKSPACE_ONLY !== "core") {
@@ -277,29 +278,15 @@ try {
 
   await page.getByRole("button", { name: "Connected tools", exact: true }).click();
   await page.setViewportSize({ width: 320, height: 740 });
-  await page.getByText("Advanced setup", { exact: true }).click();
-  const picker = page.locator(".advanced-tool-setup").getByLabel("AI tool");
-  const snippet = page.locator(".advanced-tool-setup .mcp-snippet");
-  const claudeConfig = JSON.parse(await snippet.textContent());
-  assert.equal(claudeConfig.mcpServers.osmiumvault.type, "http");
-  assert.equal(claudeConfig.mcpServers.osmiumvault.headers.Authorization, "Bearer ${OSMIUM_TOOL_KEY}");
-  for (const [name, field] of [["Cursor", "url"], ["Gemini CLI", "httpUrl"], ["Antigravity", "serverUrl"]]) {
-    await picker.selectOption(name);
-    assert.ok(JSON.parse(await snippet.textContent()).mcpServers.osmiumvault[field].endsWith("/mcp"));
-  }
-  await picker.selectOption("Claude Desktop");
-  const desktopSetup = JSON.parse(await snippet.textContent()).mcpServers.osmiumvault;
-  assert.equal(desktopSetup.env.OSMIUM_MCP_URL, process.env.TEST_MCP_ENDPOINT || apiOrigin + "/mcp");
-  await picker.selectOption("Claude Code");
   async function createKey(name, collection, permission) {
-    await page.getByRole("button", { name: "Create API key" }).click();
-    await page.getByLabel("Tool name").fill(name);
-    await page.getByLabel(`Access for ${collection}`, { exact: true }).selectOption(permission);
-    await page.getByRole("button", { name: "Generate key" }).click();
-    const token = await page.getByLabel("One-time API key").inputValue();
-    assert.ok(token.startsWith("ovk_"));
-    await page.getByRole("button", { name: "Dismiss key" }).click();
-    return token;
+    const { access_token } = issue(accounts.get(email).user);
+    const response = await fetch(api + "/v1/tool-keys", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + access_token, "Content-Type": "application/json" },
+      body: JSON.stringify({ name, grants: [{ collectionId: collection === "Projects" ? projects.id : privateNotes.id, access: permission }] }),
+    });
+    assert.equal(response.status, 201);
+    return (await response.json()).token;
   }
   const reader = await createKey("Study tool", "Projects", "read");
   if (process.env.OSMIUM_TEST_CLAUDE_BIN) {
@@ -350,7 +337,6 @@ try {
     await handoffCard.locator("summary").click();
     await handoffCard.getByText(created.content, { exact: true }).waitFor();
     await page.getByRole("button", { name: "Connected tools", exact: true }).click();
-    await page.getByText("Advanced setup", { exact: true }).click();
     const denied = await desktop.callTool({ name: "save_memory", arguments: {
       collection: projects.id, title: "Denied fixture", content: "This should not be saved.",
     } });
@@ -387,23 +373,22 @@ try {
   const capturedMemory = await capturedResponse.json();
   assert.equal((await callTool(writer, "memories")).status, 401);
 
-  const studyTool = page.locator(".vault-record").filter({ has: page.getByRole("heading", { name: "Study tool", exact: true }) });
-  await studyTool.getByRole("button", { name: "Edit permissions" }).click();
-  await page.getByLabel("Access for Projects", { exact: true }).selectOption("none");
-  await page.getByLabel("Access for Private notes", { exact: true }).selectOption("read");
-  await page.getByRole("button", { name: "Save permissions" }).click();
-  await page.getByText("Collection permissions updated.").waitFor();
+  // Legacy credentials are exercised via the API, outside the user-facing OAuth UI.
+  const { access_token: dashboardToken } = issue(accounts.get(email).user);
+  const dashboard = (path, method = "GET", body) => fetch(api + "/v1/" + path, {
+    method, headers: { Authorization: "Bearer " + dashboardToken, "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const studyTool = (await (await dashboard("tool-keys")).json()).find(item => item.name === "Study tool");
+  assert.equal((await dashboard("tool-keys/" + studyTool.id + "/grants", "PUT", [
+    { collectionId: privateNotes.id, access: "read" },
+  ])).status, 204);
   await assertVisibleTitles(reader, ["Private journal", "Tool capture"]);
-  await studyTool.getByRole("button", { name: "Rotate key" }).click();
-  await studyTool.getByRole("button", { name: "Confirm rotation" }).click();
-  const rotated = await page.getByLabel("One-time API key").inputValue();
+  const rotated = (await (await dashboard("tool-keys/" + studyTool.id + "/rotate", "POST")).json()).token;
   assert.ok(rotated.startsWith("ovk_") && rotated !== reader);
-  await page.getByRole("button", { name: "Dismiss key" }).click();
   assert.equal((await callTool(reader, "quick-search")).status, 401);
   await assertVisibleTitles(rotated, ["Private journal", "Tool capture"]);
-  await studyTool.getByRole("button", { name: "Revoke access" }).click();
-  await studyTool.getByRole("button", { name: "Confirm revocation" }).click();
-  await studyTool.getByText("Revoked", { exact: true }).waitFor();
+  assert.equal((await dashboard("tool-keys/" + studyTool.id, "DELETE")).status, 204);
   assert.equal((await callTool(rotated, "quick-search")).status, 401);
   await page.getByRole("button", { name: "Audit log", exact: true }).click();
   const writeEvent = page.locator(".vault-events li.vault-record").filter({

@@ -56,11 +56,14 @@ test("REST and MCP share memory, permissions, search and auditing", async t => {
     return result.rows[0].output.claims.aud;
   };
   const authId = "44444444-4444-4444-8444-444444444444";
+  const writerAuthId = "55555555-5555-4555-8555-555555555555";
+  const writerClientId = "66666666-6666-4666-8666-666666666666";
   const session = (owner: string, additional = {}) =>
     "stub." + Buffer.from(JSON.stringify({ sub: owner, ...additional })).toString("base64url") + ".verified-by-stub";
   const connector = session(first, { client_id: connectorId, iss: issuer, aud: resource });
+  const writerToken = session(first, { client_id: writerClientId, iss: issuer, aud: resource });
   const wrongAudience = session(first, { client_id: connectorId, iss: issuer, aud: "https://other.example/mcp" });
-  const valid = new Map([[session(first), first], [session(second), second], [connector, first], [wrongAudience, first]]);
+  const valid = new Map([[session(first), first], [session(second), second], [connector, first], [writerToken, first], [wrongAudience, first]]);
   const auth = () => ({
     async getUser(token: string) {
       const user = valid.has(token) ? { id: valid.get(token) } : null;
@@ -74,9 +77,9 @@ test("REST and MCP share memory, permissions, search and auditing", async t => {
       issuer, resource, metadata: "https://vault.example/.well-known/oauth-protected-resource/mcp",
       async authorization(token, authorizationId, decision) {
         assert.equal(token, session(first));
-        assert.equal(authorizationId, authId);
+        assert.ok([authId, writerAuthId].includes(authorizationId));
         if (decision) return { redirect_url: "https://connector.example/callback?code=test-code" };
-        return { client: { id: connectorId, name: "OAuth client" }, user: { id: first } };
+        return { client: { id: authorizationId === authId ? connectorId : writerClientId, name: "OAuth client" }, user: { id: first } };
       }
     },
   }).listen(0, "127.0.0.1");
@@ -200,6 +203,9 @@ test("REST and MCP share memory, permissions, search and auditing", async t => {
 
     const discovery = await json(await fetch(base + "/.well-known/oauth-protected-resource/mcp"));
     assert.equal(discovery.resource, resource);
+    const anonymousGet = await fetch(base + "/mcp");
+    assert.equal(anonymousGet.status, 401);
+    assert.match(anonymousGet.headers.get("www-authenticate") ?? "", /resource_metadata/);
     const mcpPost = (token: string) => fetch(base + "/mcp", {
       method: "POST", headers: { Authorization: "Bearer " + token }
     });
@@ -220,6 +226,27 @@ test("REST and MCP share memory, permissions, search and auditing", async t => {
       requestInit: { headers: { Authorization: "Bearer " + connector } }
     }));
     try {
+      await json(await send("/oauth/authorizations/" + writerAuthId, "POST", {
+        decision: "approve", grants: [{ collectionId: project.id, access: "write" }]
+      }));
+      const writer = new Client({ name: "oauth-writer-fixture", version: "1.0.0" });
+      await writer.connect(new StreamableHTTPClientTransport(new URL(base + "/mcp"), {
+        requestInit: { headers: { Authorization: "Bearer " + writerToken } }
+      }));
+      try {
+        const savedByWriter = await writer.callTool({ name: "save_memory", arguments: {
+          collection: project.id, title: "OAuth handoff fixture", content: "Cobalt calibration protocol."
+        } });
+        assert.equal(savedByWriter.isError, undefined);
+        const savedId = JSON.parse(savedByWriter.content[0].text).id;
+        const dashboardMemory = await json(await send("/memories/" + savedId));
+        assert.equal(dashboardMemory.id, savedId);
+        const recalled = await oauthMcp.callTool({ name: "search_memories", arguments: { query: "Cobalt" } });
+        assert.ok(JSON.parse(recalled.content[0].text).some((item: { id: string }) => item.id === savedId));
+        assert.equal((await send("/memories/" + savedId, "DELETE")).status, 204);
+      } finally {
+        await writer.close();
+      }
       assert.equal((await oauthMcp.callTool({ name: "get_memory", arguments: { id: memory.id } })).isError, undefined);
       assert.equal((await oauthMcp.callTool({ name: "delete_memory", arguments: { id: memory.id } })).isError, true);
     } finally {

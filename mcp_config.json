@@ -1,17 +1,7 @@
 {
   "mcpServers": {
     "osmiumvault": {
-      "url": "https://osmiumvault-api.onrender.com/mcp",
-      "headers": {
-        "Authorization": "Bearer ${OSMIUM_ANTIGRAVITY_KEY}"
-      },
-      "variables": [
-        {
-          "name": "OSMIUM_ANTIGRAVITY_KEY",
-          "title": "OsmiumVault tool key",
-          "description": "Create a dedicated scoped key in My Vault → Connected tools. Grant only the collections you need."
-        }
-      ]
+      "url": "https://osmiumvault-api.onrender.com/mcp"
     }
   }
 }
