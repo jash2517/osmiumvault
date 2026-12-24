@@ -1,6 +1,6 @@
 # OsmiumVault V4 demo
 
-Open [dashboard.html](dashboard.html) for the populated workspace or [OsmiumVault-V4-Replica.html](OsmiumVault-V4-Replica.html) for the complete story. The replica is self-contained and can be moved by itself. Append `#vault` to its URL for the workspace. The examples reset on reload. Export JSON includes active private examples.
+Open [dashboard.html](dashboard.html) for the populated workspace or [OsmiumVault-V4-Replica.html](OsmiumVault-V4-Replica.html) for the complete story. Keep the replica beside its `public/` folder so the logo, demo script, and hero video can load. Append `#vault` to its URL for the workspace. The examples reset on reload. Export JSON includes active private examples.
 
 ## Reading the frontend
 

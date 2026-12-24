@@ -32,6 +32,43 @@ function Header() {
   );
 }
 
+function VideoHero() {
+  return (
+    <section className="videoStory" id="home" aria-label="OsmiumVault introduction">
+      <div className="videoStage">
+        <video
+          className="heroVideo"
+          autoPlay
+          muted
+          loop
+          playsInline
+          preload="metadata"
+          aria-label="A memory core expands into a network connecting AI assistants"
+          onLoadedMetadata={(event) => {
+            if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+              event.currentTarget.pause();
+            }
+          }}
+          onTimeUpdate={(event) => {
+            const stage = event.currentTarget.closest(".videoStage");
+            stage?.classList.toggle(
+              "videoCleanPass",
+              event.currentTarget.currentTime >= 3,
+            );
+          }}
+        >
+          <source
+            src="/osmiumvault-hero-enhanced-1080p.mp4"
+            type="video/mp4"
+          />
+        </video>
+        <div className="videoAtmosphere" aria-hidden="true" />
+        <div className="videoBottomCleanup" aria-hidden="true" />
+      </div>
+    </section>
+  );
+}
+
 function OrbitalHero() {
   return (
     <div className="story" id="universe">
@@ -140,6 +177,16 @@ function ConnectBridge() {
             <span>OsmiumVault</span>
             <span>Claude</span>
           </div>
+          <p
+            className="handoff-steps"
+            aria-label="Save here, recall there, see it in your vault"
+          >
+            <span>Save here</span>
+            <span aria-hidden="true">→</span>
+            <span>Recall there</span>
+            <span aria-hidden="true">→</span>
+            <span>See it in your vault</span>
+          </p>
         </div>
         <div className="trace" id="path" role="status"></div>
       </div>
@@ -253,7 +300,8 @@ export default function Demo() {
     <>
       <canvas className="starfield" aria-hidden="true" />
       <Header />
-      <main id="home">
+      <main>
+        <VideoHero />
         <OrbitalHero />
         <MemoryCore />
         <ConnectBridge />

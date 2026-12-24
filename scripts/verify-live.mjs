@@ -6,6 +6,8 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 
 const { LIVE_BASE_URL, LIVE_TEST_EMAIL, LIVE_TEST_PASSWORD } = process.env;
+const pluginManifest = JSON.parse(await readFile(new URL("../plugins/codex/.codex-plugin/plugin.json", import.meta.url), "utf8"));
+const pluginVersion = pluginManifest.version;
 if (!LIVE_BASE_URL || !LIVE_TEST_EMAIL || !LIVE_TEST_PASSWORD) {
   console.error("Configure LIVE_BASE_URL, LIVE_TEST_EMAIL, and LIVE_TEST_PASSWORD for a sandbox account.");
   process.exit(2);
@@ -46,16 +48,16 @@ try {
   project = await api("collections", "POST", { name: "Smoke " + suffix });
   key = await api("tool-keys", "POST", { name: "Smoke verification", grants: [{ collectionId: project.id, access: "write" }] });
   if (profile) {
-    const writer = await installedServer("claude/plugins/cache/osmiumvault-tools/osmiumvault/1.0.0/.mcp.json");
+    const writer = await installedServer(`claude/plugins/cache/osmiumvault-tools/osmiumvault/${pluginVersion}/.mcp.json`);
     assert.equal(writer.headers.Authorization,"Bearer ${user_config.vault_key}");
     for (const name of ["codex","antigravity"]) {
       const config = await installedServer(name==="codex"
-        ? "codex/plugins/cache/osmiumvault-tools/osmiumvault/1.0.0/.mcp.json"
+        ? `codex/plugins/cache/osmiumvault-tools/osmiumvault/${pluginVersion}/.mcp.json`
         : ".gemini/config/plugins/osmiumvault/mcp_config.json");
       if (name==="codex") assert.equal(config.bearer_token_env_var,"OSMIUM_CODEX_KEY");
       else assert.equal(config.headers.Authorization,"Bearer ${OSMIUM_ANTIGRAVITY_KEY}");
       const grant = await api("tool-keys","POST",{name:"Smoke "+name,grants:[{collectionId:project.id,access:"read"}]});
-      const reader = new Client({name:"smoke-"+name,version:"1.0.0"});
+      const reader = new Client({name:"smoke-"+name,version:pluginVersion});
       readers.push({reader,grant});
       await reader.connect(new StreamableHTTPClientTransport(new URL(config.url),{
         requestInit:{headers:{Authorization:"Bearer "+grant.token},redirect:"error"}

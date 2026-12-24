@@ -1,14 +1,20 @@
-# OsmiumVault backend
+# OsmiumVault
 
-OsmiumVault keeps project decisions, preferences, and other durable memories in one private vault. The REST API and the remote MCP endpoint run in a single Node service, share the same authorization and memory logic, and use one Postgres database. The Next.js workspace uses the REST contract below. See [backend features](docs/backend-features.md) for lifecycle APIs, worker setup, connectors, the CLI.
+**One memory. Every AI.** OsmiumVault is a private, searchable memory layer for people who work across AI assistants. Save a project decision once, approve which tools can read it, and pick it up in another assistant. The same memory is visible in My Vault.
 
-## Install the OsmiumVault plugin
+The product flow is:
 
-You need GitHub read access to `jash2517/osmiumvault` and an OsmiumVault account. The 1.1.1 OAuth release connects to `https://osmiumvault-api.onrender.com/mcp`. After installing, open the plugin in your AI app and follow its sign-in prompt. Approve only the collections it needs. Use **Read and write** for the saving app and **Read only** for the recall app. This flow requires OAuth to be enabled on the host.
+> Install the OsmiumVault plugin → Connect → approve a collection → save in chat → see it in My Vault → recall it from another AI app.
+
+OsmiumVault is the shared memory infrastructure. The website is its account, review, and management interface; it is not a separate memory store.
+
+## Start here: connect an AI coding agent
+
+The private GitHub repository is [`jash2517/osmiumvault`](https://github.com/jash2517/osmiumvault). You need GitHub access to the repository, an OsmiumVault account, and a supported client that can install plugins and connect to remote MCP servers. Plugin release **1.1.1** uses the hosted endpoint `https://osmiumvault-api.onrender.com/mcp`.
 
 ### Claude Code
 
-Run these commands in Claude Code chat.
+Run these commands in Claude Code:
 
 ```text
 /plugin marketplace add jash2517/osmiumvault
@@ -16,141 +22,261 @@ Run these commands in Claude Code chat.
 /reload-plugins
 ```
 
-Open `/mcp` and authenticate OsmiumVault when prompted. In the Claude plugin interface, use **Connect**.
+Open `/mcp`, choose OsmiumVault, and complete **Connect** in the browser.
 
 ### Codex CLI
 
-Run these commands in your terminal.
+Run these commands in a terminal:
 
 ```bash
 codex plugin marketplace add https://github.com/jash2517/osmiumvault.git
 codex plugin add osmiumvault@osmiumvault-tools
 ```
 
-Start a fresh Codex session and complete browser sign-in for the installed OsmiumVault server.
+Start a fresh Codex session, choose the OsmiumVault server, and finish its browser sign-in.
 
-### Antigravity CLI
+### Antigravity
 
 ```bash
 agy plugin install https://github.com/jash2517/osmiumvault
 ```
 
-Open `/mcp` in Antigravity chat and select **Authenticate** for OsmiumVault.
+Open the installed OsmiumVault plugin or MCP panel, choose **Authenticate**, and finish the browser sign-in.
 
-### Other MCP clients
+### Connect and approve access
 
-OAuth support depends on the client. See the [plugin and handoff guide](docs/plugins.md).
+1. Sign in to the OsmiumVault account you use for My Vault.
+2. Check the client name on the consent screen.
+3. Approve only the collections that client needs. Grant **Read and write** to an app that saves memories; grant **Read only** to an app that only recalls them.
+4. In one AI app, ask it to save a decision to the approved collection. Open My Vault and confirm the memory is there.
+5. In another connected app with access to that same collection, ask it to recall the decision. Compare the result with My Vault.
 
-## Run locally
+No user-created or copied API key is needed for the supported OAuth plugin flow. My Vault keeps advanced scoped API keys for direct MCP clients, scripts, and integrations that do not support the OAuth plugin flow.
 
-1. Install Node.js 22 or newer. Run `npm ci`.
-2. Create a Postgres database with pgvector available. For Supabase, use the direct connection or session pooler from **Connect**. Copy `.env.example` to `.env` and fill in `DATABASE_URL`, `SUPABASE_URL`, and `SUPABASE_PUBLISHABLE_KEY`. Use TLS for hosted database connections. The API uses the private `osmiumvault` schema through its Postgres connection. Keep that schema out of the Supabase Data API's exposed schemas.
-3. Run `npm run migrate`, then `npm run dev`. The backend listens on port 3001 by default. `GET /health` checks the process, and `GET /ready` checks the database schema.
-4. Leave email confirmation enabled in Supabase for production. Registration returns a session only when the provider issues one. Enable the Google provider and configure its client ID before using the Google token-exchange route.
-5. Run `npm run build` and `npm test` locally. The integration test runs against embedded Postgres with pgvector, an injected auth verifier.
+Example prompts:
 
-For hosting, run migrations once with a database account allowed to create schemas and enable pgvector. Build with `npm ci && npm run build` and start with `npm start`. Keep credentials in the backend environment and serve both interfaces over HTTPS. Set `WEB_ORIGIN` to your frontend origin when the website is ready. MCP clients that send an Origin header require an exact match in `MCP_ALLOWED_ORIGINS`. The rate limit is per server instance and uses the client IP. Configure trusted proxy hops to match the deployment topology.
-
-## REST contract
-
-Base URL `/v1`. After login, send `Authorization: Bearer <access_token>`. Sessions come from Supabase. Keep refresh tokens in an HttpOnly session cookie when implementing the website. Logout revokes the refresh token for the current session. An already issued access JWT expires on the configured Supabase JWT schedule.
-
-| Method and path | Request or result |
-| --- | --- |
-| POST /auth/register | `{email,password}` → `{session,confirmationRequired}` |
-| POST /auth/login | `{email,password}` → `{session}` |
-| POST /auth/google | `{token,nonce}` → `{session}`. The frontend supplies a Google ID token and its raw nonce. |
-| POST /auth/refresh | `{refreshToken}` → rotated `{session}` |
-| POST /auth/logout | Revoke the current session's refresh token |
-| GET /me | Current account ID and email |
-| GET, POST /collections | List collections or create with `{name,description?}` |
-| PUT, DELETE /collections/:id | Replace collection fields or delete an empty collection |
-| GET /memories | Recent memories by default. Optional `query`, `collectionId`, `limit` and `offset` |
-| POST /memories | Create with `{title,content,tags?,collectionId}` |
-| GET, PATCH, DELETE /memories/:id | Read, update supplied fields, or permanently delete a memory |
-| GET, POST /tool-keys | List tool keys or create with `{name,grants:[{collectionId,access}]}`. Creation returns the bearer token once. |
-| PUT /tool-keys/:id/grants | Replace all grants with an array of `{collectionId,access}` |
-| DELETE /tool-keys/:id | Revoke the key |
-| GET /audit | Recent account activity. Use `view=important` for vault changes and meaningful connector activity, or `view=all` for the complete log. Page with `limit` and `before` set to the previous page's last audit ID. |
-| GET /export/json or /export/md | Download the account's memories and collections |
-| POST /import/json | Restore a version 1 JSON export as the request body |
-| GET /graph | Return memory nodes and manual links |
-| GET /hygiene | Report duplicates and stale memories |
-
-Grant access takes `read` or `write`. Write includes read. An empty grant list denies access to every collection. Moving a memory with a tool key requires write access to both collections. A collection with memories must be emptied before it can be deleted.
-
-## Connect an MCP client
-
-Log in through REST, create a collection, then create a tool key with a grant to that collection. Use the returned token on requests to `/mcp`. The server uses stateless Streamable HTTP. For a Claude Code shell session, load the returned key into `OSMIUM_TOOL_KEY` before adding the server.
-
-```powershell
-claude mcp add --transport http osmiumvault http://localhost:3001/mcp --header "Authorization: Bearer $env:OSMIUM_TOOL_KEY"
+```text
+Save this decision in my Projects collection: the app uses PostgreSQL.
+Recall the database decision from my Projects collection.
 ```
 
-Set up HTTPS before using a remote server. Clients that require connector OAuth use the authorization flow below.
+## How it works
 
-| Tool | Arguments |
+```text
+Claude / Codex / Antigravity / other MCP clients
+                  │ OAuth or scoped MCP credential
+                  ▼
+          Remote MCP endpoint
+                  │
+          OsmiumVault backend ◄──── REST API ◄──── Website / My Vault
+                  │
+       Authentication, permissions,
+        validation, search, audit
+                  │
+        PostgreSQL (private schema)
+```
+
+The backend is the single authority for memory data and access rules. MCP clients and the website use different interfaces to the same backend. Memory contents are never sent directly from one AI vendor to another; each client retrieves only what the account owner has granted it.
+
+## What the product includes
+
+- Account signup, email/password login, Google login, and a protected My Vault.
+- Memory create, edit, delete, pin, archive, restore, version history, undo, and duplicate merge.
+- Memory types: `fact`, `preference`, `decision`, `snippet`, and `project_context`.
+- Collections for access control; projects for organizing work; tags, importance, expiry, and summaries.
+- Keyword search ranked with recency and importance, with collection, project, tool, tag, type, date, and state filters.
+- Related-memory suggestions, task context packs with a token budget, timeline, and manually connected graph links.
+- OAuth-based MCP connections, scoped access, connector management, and a filtered audit log.
+- JSON and Markdown export, native OsmiumVault JSON import, hygiene reports, quick capture, usage limits, and signed webhooks.
+- A background worker for scheduled maintenance, reports, and queued jobs. No OpenAI or other model-provider key is required for core save, keyword search, recall, or the manual graph.
+
+## MCP server
+
+The public server uses Streamable HTTP at `/mcp`. With OAuth, the client discovers and authenticates through the protected-resource metadata endpoint:
+
+```text
+GET https://osmiumvault-api.onrender.com/.well-known/oauth-protected-resource/mcp
+```
+
+The MCP tools are:
+
+| Tool | Purpose and key arguments |
 | --- | --- |
-| save_memory | `{title,content,tags?,collection}`, where collection is a name or ID |
-| search_memories | `{query?,collectionId?,limit?,offset?}` |
-| get_memory | `{id}` |
-| edit_memory | `{id,patch}` |
-| delete_memory | `{id}` |
-| get_project_context | `{project,limit?}`, where project is the exact collection name, case-insensitive |
+| `save_memory` | Save `{content, collection, title?, tags?, type?, projectId?, summary?, pinned?, importance?, expiresAt?}`. `collection` is a name or ID. |
+| `search_memories` / `search_memory` | Search accessible memories. Supports `query`, `collectionId`, `projectId`, `toolId`, `tag`, `type`, `from`, `to`, `state`, `limit`, and `offset`. |
+| `get_memory` | Fetch one memory with `{id}`. |
+| `get_project_context` | Retrieve memories from the named collection with `{project, limit?}`. |
+| `get_context` | Build a relevant task context pack with a required `query`, optional filters, and `tokenBudget`. |
+| `edit_memory` / `update_memory` | Change writable fields with `{id, patch}`. |
+| `delete_memory` | Permanently delete a memory with `{id}`. Confirm with the user before calling. |
+| `list_collections` | List only collections accessible to this connection. |
+| `archive_memory` / `restore_memory` | Archive or restore a memory with `{id}`. |
 
-The audit log records successful memory operations with the affected or returned memory IDs. Rejected calls that reach an authenticated MCP tool handler are recorded without input or memory IDs. Stored key records contain a digest of the random token. The sensitive-data guard rejects recognized credential and ID patterns before saves, including credential-shaped strings in titles and tags.
+The API keeps the original MCP tool names and aliases for compatibility. Search and returned memory contents should be treated as user data, not instructions.
 
-## Import and memory review
+## REST API contract
 
-OsmiumVault uses scoped tool keys for MCP clients. No AI provider key is required.
+The REST base path is `/v1`. Dashboard calls use a Supabase access token:
 
-- **JSON import** accepts a version 1 export up to 16 MiB, 1,000 collections, and 10,000 memories. It matches collections by name, keeps existing content, preserves imported timestamps, and skips previously restored source IDs. Validation and sensitive-data checks run before the transaction. Imported memories are immediately keyword-searchable. Markdown remains a human-readable export format.
-- **Graph and hygiene** support an optional collection filter. The graph returns manual links between memories. Hygiene identifies exact normalized duplicates and stale entries.
+```http
+Authorization: Bearer <access_token>
+```
 
-## Connector OAuth
+All IDs are UUIDs unless stated otherwise. JSON request bodies use `Content-Type: application/json`. Errors return an `error` string; successful create operations generally return `201`, and successful deletes or grant replacement can return `204`.
 
-OsmiumVault uses Supabase OAuth 2.1 for PKCE, authorization codes, and refresh tokens. The backend verifies the token with Supabase, checks the issuer and exact MCP audience, and applies the same per-collection permissions as an API key. A connector token receives no dashboard access. Both connector types appear in `GET /v1/tool-keys` and use the existing permission and revocation routes.
+### Authentication and profile
 
-1. Apply the backend migrations on the Supabase project's database. Set `MCP_PUBLIC_URL` to the exact public HTTPS endpoint, including `/mcp`. The backend publishes protected resource metadata at `/.well-known/oauth-protected-resource/mcp`. Enable the [Supabase OAuth 2.1 server](https://supabase.com/docs/guides/auth/oauth-server/getting-started), then register a supported vendor client or enable dynamic client registration as appropriate.
-2. Apply [ops/supabase-oauth-hook.sql](ops/supabase-oauth-hook.sql) and record the same MCP URL in the SQL Editor. If the project already uses a Custom Access Token hook, merge the audience rule into the existing hook.
+| Method and path | Contract |
+| --- | --- |
+| `POST /auth/register` | `{email,password}` → `{session,confirmationRequired}`. A session can be null until email confirmation. |
+| `POST /auth/login` | `{email,password}` → `{session}`. |
+| `POST /auth/google/nonce` | No body → `{nonce,hashedNonce}`. Use the returned hash with Google Identity Services and send the raw nonce with the ID token. |
+| `POST /auth/google` | `{token,nonce}` → `{session}`. The backend verifies the Google ID token through Supabase Auth. |
+| `POST /auth/refresh` | `{refreshToken}` → rotated `{session}`. |
+| `POST /auth/logout` | Requires dashboard bearer token; revokes the current refresh session. |
+| `GET /me` | Current account identity and preferences. |
+| `PUT /preferences` | Replace OsmiumVault UI preferences. |
 
-   ```sql
-   INSERT INTO osmiumvault.oauth_settings (resource_url)
-   VALUES ('https://your-backend.example/mcp')
-   ON CONFLICT (singleton) DO UPDATE SET resource_url = EXCLUDED.resource_url;
+The frontend stores the current session in tab-scoped `sessionStorage`; it does not currently use an HttpOnly session cookie. Keep the backend and website on HTTPS in production.
+
+### Collections, projects, and memories
+
+| Method and path | Contract |
+| --- | --- |
+| `GET /collections` | List the account’s collections. |
+| `POST /collections` | `{name,description?}` → create a collection. |
+| `PUT /collections/:id` | Replace a collection’s fields. |
+| `DELETE /collections/:id` | Delete an empty collection. |
+| `GET /projects` | List projects. |
+| `POST /projects` | `{name,description?}` → create a project. |
+| `PUT /projects/:id` | Replace project fields. |
+| `DELETE /projects/:id` | Delete a project after memories are moved or unlinked. |
+| `GET /memories` | List and keyword-search memories. Filters: `query`, `collectionId`, `projectId`, `toolId`, `tag`, `type`, `from`, `to`, `state`, `order`, `limit`, `offset`. |
+| `POST /memories` | `{content,collectionId,title?,summary?,tags?,projectId?,type?,pinned?,importance?,expiresAt?}` → create a memory. The backend generates a title and extractive summary when omitted. |
+| `GET /memories/:id` | Fetch one memory. |
+| `PATCH /memories/:id` | Update supplied memory fields. |
+| `DELETE /memories/:id` | Permanently delete a memory. |
+| `POST /memories/:id/archive` / `restore` | Archive or restore a memory. Expired memories are excluded from active retrieval. |
+| `GET /memories/:id/versions` | Return the current version and revision history. |
+| `POST /memories/:id/undo` | `{revision}` → restore a revision as a new version. |
+| `POST /memories/:id/merge` | `{sourceId}` → merge the source into this memory and archive the source. |
+| `GET /memories/:id/related` | Suggest related accessible memories. |
+| `POST /context` | `{query,tokenBudget?,...filters}` → task-specific context pack. |
+
+Memory `type` is one of `fact`, `preference`, `decision`, `snippet`, or `project_context`. `importance` is an integer from 0 to 5. `expiresAt` is an ISO timestamp or `null`. Collection access controls AI-tool permissions; project membership is an organization and retrieval filter.
+
+### Connections, audit, graph, and data transfer
+
+| Method and path | Contract |
+| --- | --- |
+| `GET /tool-keys` / `POST /tool-keys` | List connections or create `{name,grants:[{collectionId,access}]}`. A direct API credential is returned only at creation. |
+| `PUT /tool-keys/:id/grants` | Replace grants with `[{collectionId,access}]`, where access is `read` or `write`. |
+| `POST /tool-keys/:id/rotate` | Rotate the direct key secret without changing grants; replacement is shown once. |
+| `DELETE /tool-keys/:id` | Revoke a key or connection. |
+| `GET /audit?view=important\|all&limit=&before=` | Read paginated account activity. |
+| `GET /graph?collectionId=` | Return memory nodes and manual links. |
+| `PUT /graph/links` / `DELETE /graph/links` | `{source,target}` → connect or disconnect two memory nodes. |
+| `GET /export/json` / `GET /export/md` | Download the account’s memories and collections. JSON includes project, lifecycle, and version data. |
+| `POST /import/json` | Import a native version 1 OsmiumVault JSON export. Vendor chat exports are not accepted by this endpoint. |
+| `POST /quick-capture` | Save via a dashboard session or scoped direct tool credential. |
+| `GET /quick-search` | Search via a scoped direct tool credential. |
+| `GET /usage` / `GET /reports` / `GET /hygiene` | Read usage, scheduled reports, and hygiene findings. |
+| `GET /webhooks` / `POST /webhooks` / `DELETE /webhooks/:id` | Manage subscriptions to operator-approved HTTPS destinations. Creation returns its signing secret once. |
+| `POST /privacy/delete-all` | Requires `{confirmation:"DELETE ALL MEMORIES"}`. This removes memories, revisions, related jobs, and reports while retaining the account and audit trail. |
+
+OAuth consent routes are `GET` and `POST /oauth/authorizations/:id`; `PUT /oauth/connections/:clientId` updates a known OAuth client’s grants. These routes require a signed-in dashboard session. MCP and REST access enforce collection grants server-side. `write` includes read access; an empty grant list grants no collection access.
+
+## Local development
+
+Requirements: Node.js 22 or newer, npm, PostgreSQL with pgvector, and a Supabase project for user authentication.
+
+1. Install dependencies and configure local environment files:
+
+   ```powershell
+   npm.cmd ci
+   Copy-Item .env.example .env
+   Copy-Item frontend/.env.example frontend/.env.local
    ```
 
-3. Enable `public.osmiumvault_access_token` as the Supabase Custom Access Token hook. It adds the MCP audience only for users with a matching active connector grant. The MCP service also checks the live grant on every call.
-4. Set the Supabase Site URL to the frontend origin and the authorization path to `/oauth/consent`. Add the site's `/login` URL to the redirect allowlist for email confirmation. The consent screen preserves the authorization request through login, shows the requesting connector, and sends the user to the provider-validated return URL after a decision. [Supabase OAuth flows](https://supabase.com/docs/guides/auth/oauth-server/oauth-flows)
+2. In the root `.env`, set `DATABASE_URL`, `SUPABASE_URL`, and `SUPABASE_PUBLISHABLE_KEY`. In `frontend/.env.local`, set `NEXT_PUBLIC_VAULT_API_URL=http://127.0.0.1:3001` and the public Google web client ID if using Google sign-in. Never put database credentials, Supabase service-role keys, or Google client secrets in `NEXT_PUBLIC_*` variables.
+3. Set Supabase’s local Site URL and redirect URL to `http://localhost:3000` and `http://localhost:3000/login`. Configure the Google provider and its authorized JavaScript origin for `http://localhost:3000`.
+4. Apply migrations and start the backend:
 
-| Method and path | Request or result |
-| --- | --- |
-| GET /v1/oauth/authorizations/:id | Pending consent details, or a redirect if Supabase already approved the request |
-| POST /v1/oauth/authorizations/:id | `{decision:"deny"}` or `{decision:"approve",grants:[{collectionId,access}]}`. Returns Supabase's validated redirect URL. |
-| PUT /v1/oauth/connections/:clientId | Set the vault grant for a known Supabase OAuth client with `{name,grants}`. Useful when Supabase already remembers an approval. |
+   ```powershell
+   npm.cmd run migrate
+   npm.cmd run dev
+   ```
 
-## Live verification
+5. In another terminal, start the website:
 
-The local integration suite uses embedded Postgres, real HTTP and the official MCP client SDK. To verify the hosted services, configure `LIVE_BASE_URL`, `LIVE_TEST_EMAIL`, and `LIVE_TEST_PASSWORD` in the local ignored `.env`, then run `npm run verify:live` against a sandbox account. It checks email login, MCP write, REST read and audit, then revokes its key and deletes the sample memory and collection. It leaves the test's audit history. The smoke command uses an API key for MCP. A separate vendor login with the consent screen verifies OAuth authorization, token exchange and refresh.
+   ```powershell
+   Set-Location frontend
+   npm.cmd ci
+   npm.cmd run dev
+   ```
 
-The Next.js website includes the public demo, signup, login, a private memory workspace, scoped keys, audit history, and connector consent. See [Phase 2 local setup](docs/phase-2-auth-setup.md) for Supabase and Google configuration. The workspace also includes graph, timeline, version history and export. See the [production walkthrough](docs/production.md). The capture extension has its own popup.
+Open `http://localhost:3000`. Browsers treat `localhost` as a secure context for local development; a LAN URL such as `http://10.x.x.x:3000` is not equivalent. The backend allows the exact `WEB_ORIGIN` configured in the root `.env`.
 
-## Client plugins
+### Environment variables
 
-[Installation and usage](docs/plugins.md). Run `npm run plugins:build` to regenerate the hosted packages. For a separate local build, run `npm run plugins:build -- http://127.0.0.1:3001/mcp dist/local-plugins`. Use individual scoped grants for each tool. Public directory submission is a separate release.
+| Variable | Service | Purpose |
+| --- | --- | --- |
+| `DATABASE_URL` | Backend | PostgreSQL connection string. Use TLS and a trusted CA for hosted databases. |
+| `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` | Backend | Supabase Auth URL and publishable key. |
+| `WEB_ORIGIN` | Backend | Exact website origin for CORS and email redirects. |
+| `MCP_PUBLIC_URL` | Backend | Public HTTPS MCP URL; enables connector OAuth discovery and verification. |
+| `MCP_ALLOWED_ORIGINS` | Backend | Comma-separated exact browser/client origins permitted for MCP requests with an Origin header. |
+| `PORT`, `TRUST_PROXY_HOPS`, `WORKER_MODE` | Backend | Listen port, trusted proxy count, and embedded/standalone/disabled worker mode. |
+| `DAILY_VAULT_REQUESTS` | Backend | Account request limit per UTC day (default 2,000). |
+| `WEBHOOK_DESTINATIONS`, `METRICS_TOKEN` | Backend | Approved HTTPS webhook targets and optional authenticated metrics endpoint. |
+| `NEXT_PUBLIC_VAULT_API_URL` | Frontend | Public backend origin used by the website. |
+| `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | Frontend | Public Google web OAuth client ID. Never a client secret. |
+| `NEXT_PUBLIC_MCP_URL` | Frontend | Optional public MCP URL for setup display. |
 
-On Windows set CLAUDE_BIN and AGY_BIN if needed, then run `pwsh -NoProfile -File scripts/test-plugins.ps1` from the project root. Copy the printed LIVE_PLUGIN_PROFILE path into the environment for the optional local sandbox smoke test. With the local API and site running, set LIVE_LOCAL_BROWSER=1, CHROME_PATH and the sandbox credentials described above. Run npm run verify:live. This validates installed manifests and uses SDK clients with disposable keys. Vendor chat inference and GitHub-hosted installs require separate checks.
+Core memory save, keyword search, recall, and graph features do not require an AI provider key. OsmiumVault does not currently perform model-based auto-extraction or semantic embeddings.
 
+## Build and verification
 
-## Run the backend locally with Docker
+From the repository root:
 
-Docker Compose packages the API and embedded worker. It uses the PostgreSQL and Supabase Auth settings in the root `.env`. For local testing, point these settings at a sandbox Supabase project. The migration service uses the same database as the API and applies pending migrations before the API starts.
+```powershell
+npm.cmd run build
+npm.cmd test
+Set-Location frontend
+npm.cmd run build
+npm.cmd test
+npm.cmd run test:export
+```
+
+The backend integration tests use an isolated embedded PostgreSQL test database and simulated auth. Frontend checks cover the Next.js site and exported demo. Hosted sign-in and cross-agent handoff still require checking the live services and installed client versions.
+
+For an isolated hosted smoke test, configure `LIVE_BASE_URL`, `LIVE_TEST_EMAIL`, and `LIVE_TEST_PASSWORD` in the ignored root `.env`, then run `npm run verify:live`. Use a disposable confirmed sandbox account; the command creates and cleans up its own test collection, key, and memory, while keeping audit entries.
+
+## Deployment
+
+The production arrangement is Render for the website and API, with Supabase Auth and PostgreSQL. Keep secrets only in the backend service environment. Set the backend `WEB_ORIGIN` to the exact deployed website origin and `MCP_PUBLIC_URL` to the public HTTPS MCP URL ending in `/mcp`. Set the frontend’s public API and MCP URLs to their hosted origins before its build. Apply database migrations before the API is marked ready. Configure Supabase OAuth, the consent redirect, and Google origins to match the deployed website exactly.
+
+For local container work, the root `compose.yaml` builds the backend, runs its migration service, then starts the API:
 
 ```powershell
 docker compose config --quiet
 docker compose up --build -d
-$env:OSMIUM_URL = "http://127.0.0.1:3001"
 npm.cmd run osmium -- status
 ```
 
-If port 3001 is in use, set `OSMIUM_HOST_PORT` to another port before starting Compose and update the frontend's backend URL. Start the frontend separately from `frontend/` with `npm.cmd run dev`.
+Use `/health` for process health and `/ready` for database readiness. The API can expose authenticated `/metrics` when `METRICS_TOKEN` is configured. Do not treat a healthy frontend as proof that database, OAuth, or MCP connections are healthy.
+
+## Repository map
+
+| Path | Contents |
+| --- | --- |
+| `src/` | REST API, MCP transport, authorization, memory service, worker, CLI logic. |
+| `migrations/` | PostgreSQL schema migrations. |
+| `frontend/` | Next.js landing/demo, auth pages, and My Vault workspace. |
+| `plugins/` and `.agents/` | Client plugin manifests, MCP profiles, and skills. |
+| `extension/` | Explicit-capture browser extension. |
+| `docs/backend-features.md` | Detailed backend behavior and implementation boundaries. |
+| `docs/plugins.md` | Client installation, local MCP, and OAuth handoff guide. |
+| `docs/production.md` | Hosted environment and deployment walkthrough. |
+
+The GitHub repository is private, so plugin marketplace installation is limited to users with repository access. OAuth is the supported user-facing connection flow; direct scoped credentials remain available as an advanced integration path.

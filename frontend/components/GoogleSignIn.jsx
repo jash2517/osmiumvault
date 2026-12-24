@@ -1,5 +1,6 @@
 import Script from "next/script";
 import { useEffect, useRef, useState } from "react";
+import { vaultRequest } from "../lib/vault-session";
 
 const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
 
@@ -15,15 +16,9 @@ export default function GoogleSignIn({ onCredential, busy }) {
     let active = true;
 
     async function renderButton() {
-      const random = crypto.getRandomValues(new Uint8Array(32));
-      const nonce = btoa(String.fromCharCode(...random));
-      const digest = await crypto.subtle.digest(
-        "SHA-256",
-        new TextEncoder().encode(nonce),
-      );
-      const hashedNonce = Array.from(new Uint8Array(digest), (byte) =>
-        byte.toString(16).padStart(2, "0"),
-      ).join("");
+      const { nonce, hashedNonce } = await vaultRequest("/auth/google/nonce", {
+        method: "POST",
+      });
       if (!active) return;
 
       const identity = window.google.accounts.id;
@@ -43,9 +38,14 @@ export default function GoogleSignIn({ onCredential, busy }) {
       });
     }
 
-    renderButton().catch(() => {
-      if (active)
-        setError("Google sign-in could not start. Reload and try again.");
+    renderButton().catch((failure) => {
+      if (active) {
+        setError(
+          failure instanceof Error
+            ? failure.message
+            : "Google sign-in could not start. Reload and try again.",
+        );
+      }
     });
     return () => {
       active = false;

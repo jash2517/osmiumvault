@@ -1,4 +1,4 @@
-import { randomUUID, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import express, { type Request } from "express";
 import cors from "cors";
 import { rateLimit } from "express-rate-limit";
@@ -100,6 +100,11 @@ export function appFor(vault: Vault, auth: () => Auth, config: {
     });
     if (error) throw new Problem(400, "Registration failed");
     res.status(201).json({ session: data.session, confirmationRequired: !data.session });
+  });
+  app.post("/v1/auth/google/nonce", (_req, res) => {
+    const nonce = randomBytes(32).toString("base64url");
+    const hashedNonce = createHash("sha256").update(nonce).digest("hex");
+    res.json({ nonce, hashedNonce });
   });
   app.post("/v1/auth/login", async (req, res) => {
     const { data, error } = await auth().signInWithPassword(credentials.parse(req.body));

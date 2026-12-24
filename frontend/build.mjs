@@ -22,7 +22,7 @@ function extractDemo(html) {
   };
 }
 
-function offlineDocument(demo, styles, script, logo) {
+function offlineDocument(demo, styles, script, logo, heroVideo) {
   return [
     '<!doctype html><html lang="en"><head>',
     '<meta charset="utf-8">',
@@ -33,6 +33,10 @@ function offlineDocument(demo, styles, script, logo) {
     "</head><body>",
     demo.body
       .replaceAll("/keyhole-constellation.png", logo)
+      .replaceAll(
+        "/osmiumvault-hero-enhanced-1080p.mp4",
+        heroVideo,
+      )
       .replace(/<a class="account-nav"[^>]*>My vault<\/a>/, ""),
     script,
     "</body></html>",
@@ -45,6 +49,7 @@ const localPage = offlineDocument(
   '<link rel="stylesheet" href="design.css">',
   '<script src="public/demo.js"></script>',
   "public/keyhole-constellation.png",
+  "public/osmiumvault-hero-enhanced-1080p.mp4",
 );
 writeFileSync("index.html", localPage);
 
@@ -60,5 +65,6 @@ const standalonePage = offlineDocument(
   "<script>" + script + "</script>",
   "data:image/png;base64," +
     readFileSync("public/keyhole-constellation.png").toString("base64"),
+  "public/osmiumvault-hero-enhanced-1080p.mp4",
 );
 writeFileSync("OsmiumVault-V4-Replica.html", standalonePage);
