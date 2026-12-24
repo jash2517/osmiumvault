@@ -22,6 +22,7 @@ const consentInput = z.discriminatedUnion("decision", [
   z.object({ decision: z.literal("approve"), grants }),
   z.object({ decision: z.literal("deny") })
 ]);
+const authorizationId = z.string().regex(/^[a-zA-Z0-9_-]{16,128}$/);
 
 // User metadata is presentation-only and never determines authorization.
 const preferences = z.object({
@@ -299,21 +300,21 @@ export function appFor(vault: Vault, auth: () => Auth, config: {
         bearer_methods_supported: ["header"] });
     });
     api.get("/oauth/authorizations/:id", async (req, res) => {
-      res.json(await oauth.authorization(bearer(req), id.parse(req.params.id)));
+      res.json(await oauth.authorization(bearer(req), authorizationId.parse(req.params.id)));
     });
     api.post("/oauth/authorizations/:id", async (req, res) => {
-      const authorizationId = id.parse(req.params.id);
+      const requestId = authorizationId.parse(req.params.id);
       const input = consentInput.parse(req.body);
       const token = bearer(req);
       const details = z.object({
         client: z.object({ id: clientId, name: z.string().nullable().optional() }),
         user: z.object({ id })
-      }).safeParse(await oauth.authorization(token, authorizationId));
+      }).safeParse(await oauth.authorization(token, requestId));
       if (!details.success || details.data.user.id !== res.locals.actor.ownerId) {
         throw new Problem(409, "OAuth request no longer requires consent");
       }
       // Approve upstream first. A missing local grant denies MCP even if the client has an upstream token.
-      const result = await oauth.authorization(token, authorizationId, input.decision);
+      const result = await oauth.authorization(token, requestId, input.decision);
       if (input.decision === "approve") {
         await vault.connectOAuth(res.locals.actor, details.data.client.id,
           details.data.client.name?.slice(0, 100) || "OAuth connector", input.grants);

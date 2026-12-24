@@ -72,7 +72,7 @@ try {
       return { error: null };
     } },
   });
-  const authorizationId = randomUUID();
+  const authorizationId = "fywioancuzv2dorgretpxw2eg2ndl5gc";
   const denyId = randomUUID();
   const connectorId = randomUUID();
   const decisions = [];

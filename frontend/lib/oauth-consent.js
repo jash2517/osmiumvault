@@ -1,10 +1,5 @@
 export function isAuthorizationId(value) {
-  return (
-    typeof value === "string" &&
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-      value,
-    )
-  );
+  return typeof value === "string" && /^[a-zA-Z0-9_-]{16,128}$/.test(value);
 }
 
 export function consentPath(id) {
