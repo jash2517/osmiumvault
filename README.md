@@ -1,12 +1,40 @@
 # OsmiumVault
 
-**One memory. Every AI.** OsmiumVault is a private, searchable memory layer for people who work across AI assistants. Save a project decision once, approve which tools can read it, and pick it up in another assistant. The same memory is visible in My Vault.
+> **One memory. Every AI.** A private, searchable memory layer for people who work across AI assistants. Save a decision once, choose which connected tools can access it, and carry it between assistants.
 
-The product flow is:
+---
 
-> Install the OsmiumVault plugin → Connect → approve a collection → save in chat → see it in My Vault → recall it from another AI app.
+## Overview
 
-OsmiumVault is the shared memory infrastructure. The website is its account, review, and management interface; it is not a separate memory store.
+OsmiumVault keeps project decisions, preferences, and useful context in one user-controlled vault. Claude, GPT, Codex, Antigravity, and other supported MCP clients connect to the same backend, subject to the collections the user approves. The website provides account access and memory management; it is not a separate memory store.
+
+## Preview
+
+<div align="center">
+  <img src="frontend/public/keyhole-constellation.png" alt="OsmiumVault keyhole constellation logo" width="160" />
+  <p><a href="https://osmiumvault.onrender.com/"><strong>🌐 Open the live OsmiumVault website</strong></a></p>
+</div>
+
+> **Live deployment:** [Open OsmiumVault](https://osmiumvault.onrender.com/)
+> **API readiness:** [Check the hosted API](https://osmiumvault-api.onrender.com/ready)
+> **Local development:** Follow the existing [Local development](#local-development) guide below.
+
+### Product demo video
+
+[▶ Watch the OsmiumVault hero demo (MP4)](https://github.com/jash2517/osmiumvault/blob/main/frontend/public/osmiumvault-hero-enhanced-1080p.mp4)
+
+The live site also shows the looping hero animation at [osmiumvault.onrender.com](https://osmiumvault.onrender.com/).
+
+## Product flow
+
+### Save here → Recall there → See it in your vault
+
+1. Connect Claude and GPT to OsmiumVault, then approve the collection each app may use.
+2. In Claude, save a project decision: “Use PostgreSQL for the project database.”
+3. Open My Vault and see that decision in the approved collection.
+4. In GPT, ask it to recall the project database decision from that collection.
+
+Both assistants use the same private backend. Each can access only the collections approved for its connection.
 
 ## Start here: connect an AI coding agent
 
@@ -77,6 +105,16 @@ Claude / Codex / Antigravity / other MCP clients
 ```
 
 The backend is the single authority for memory data and access rules. MCP clients and the website use different interfaces to the same backend. Memory contents are never sent directly from one AI vendor to another; each client retrieves only what the account owner has granted it.
+
+## Tech stack
+
+| Category | Technologies |
+|---|---|
+| **Website** | Next.js 16, React 19, static export |
+| **Backend** | Node.js 22+, TypeScript, Express 5 |
+| **AI connection** | Model Context Protocol (MCP), Streamable HTTP, OAuth |
+| **Database and identity** | PostgreSQL, Supabase Auth |
+| **Hosting** | Render for website and API |
 
 ## What the product includes
 
