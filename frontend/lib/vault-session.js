@@ -1,7 +1,10 @@
 const storageKey = "osmiumvault.session";
-const apiBase = (
-  process.env.NEXT_PUBLIC_VAULT_API_URL || "http://127.0.0.1:3001"
-).replace(/\/+$/, "");
+const configuredApiBase = process.env.NEXT_PUBLIC_VAULT_API_URL?.trim();
+const apiBase = configuredApiBase
+  ? configuredApiBase.replace(/\/+$/, "")
+  : process.env.NODE_ENV === "production"
+    ? ""
+    : "http://127.0.0.1:3001";
 let refreshInProgress;
 
 export class VaultError extends Error {
@@ -37,6 +40,13 @@ export async function vaultRequest(
   path,
   { body, token, download, method = "GET" } = {},
 ) {
+  if (!apiBase) {
+    throw new VaultError(
+      "This site is missing its vault API URL. Set NEXT_PUBLIC_VAULT_API_URL in the frontend service and rebuild the site.",
+      0,
+    );
+  }
+
   const headers = {};
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (token) headers.Authorization = `Bearer ${token}`;
