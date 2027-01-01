@@ -4,11 +4,8 @@
 
 ## Overview
 
-You shouldn't have to remember everything.<br>
-OsmiumVault does.<br>
-↓ Build your second brain
-
-[**Open OsmiumVault**](https://osmiumvault.onrender.com/)
+You shouldn't have to remember everything.OsmiumVault does.<br>
+Build your second brain → [**Open OsmiumVault**](https://osmiumvault.onrender.com/)
 
 ## Preview
 
@@ -24,11 +21,35 @@ OsmiumVault does.<br>
 > **Live deployment:** [https://osmiumvault.onrender.com/](https://osmiumvault.onrender.com/)
 > **Local development:** Start the API and website with the instructions in [docs/development.md](docs/development.md).
 
-### Product demo video
+## Product demo video
 
-[▶ Watch the OsmiumVault hero demo (MP4)](https://github.com/jash2517/osmiumvault/blob/main/frontend/public/osmiumvault-hero-enhanced-1080p.mp4)
+https://github.com/user-attachments/assets/9de9bec9-f980-4bc2-81e9-a6de7d93ada2
 
-> *See how a private memory layer connects AI assistants and keeps useful context available in My Vault.*
+> Decide it once, recall it where you code next. OsmiumVault is shared memory for your coding assistants. Own your context.
+<details>
+<summary><strong>✨ More demos and visuals (click to open)</strong></summary>
+<br>
+
+**⚡ quick demo**
+
+https://github.com/user-attachments/assets/6503722d-ac1e-491e-b40c-836137d97f00
+
+**🖼️ OsmiumVault at a Glance**
+
+<table>
+<tr>
+<th width="50%">🧠 Save, share, control</th>
+<th width="50%">🔑 Own your context</th>
+</tr>
+<tr>
+<td><a href="assets/osmiumvault-launch-grid.png"><img src="assets/osmiumvault-launch-grid.png" alt="OsmiumVault: save, share and control memory" width="100%"></a></td>
+<td><a href="assets/osmiumvault-own-your-context.png"><img src="assets/osmiumvault-own-your-context.png" alt="OsmiumVault: own your context" width="100%"></a></td>
+</tr>
+</table>
+
+<sub>Click an image to view it full size.</sub>
+
+</details>
 
 ## Product flow
 
@@ -141,11 +162,7 @@ Both My Vault and connected AI apps use the same backend and database. The backe
 
 ## Author & License
 
-**Author:** [jash2517](https://github.com/jash2517)
-
-**Project:** OsmiumVault
-
-**License:** [MIT](LICENSE)
-
+**Author:** [jash2517](https://github.com/jash2517)\
+**Project:** OsmiumVault\
+**License:** [MIT](LICENSE)\
 Developer references: [REST API](docs/api.md) · [Architecture](docs/architecture.md) · [Plugin setup](docs/plugins.md) · [Development](docs/development.md) · [Production](docs/production.md)
-
