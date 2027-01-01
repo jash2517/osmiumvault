@@ -71,7 +71,7 @@ await put("docs/plugins.md",local ? `# OsmiumVault
 MCP endpoint **${url}**
 ${local ? "Local development release. Run the OsmiumVault backend on this computer before connecting. Installing these plugins alone does not start the server." : "This release uses the hosted OsmiumVault backend. Manage scoped tool keys in [My Vault](https://osmiumvault.onrender.com/vault)."}
 
-This private repository requires GitHub read access. If your client cannot authenticate to GitHub, clone the repository with Git first and install from the clean checkout.
+This public repository can be installed without a GitHub invitation. Each app connects separately to the same OsmiumVault account. When the browser opens, sign in and approve only the collections that app needs.
 
 Install one integration per client. Remove duplicate manual OsmiumVault entries before enabling a plugin. ${local ? `${prompt} No OpenAI key is needed.` : `${prompt} No API key is needed.`}
 
@@ -103,7 +103,7 @@ Connect each app with the same OsmiumVault account. Approve read/write for the a
 
 Hosted MCP endpoint **${url}**
 
-Install from the private GitHub repository with an account that has read access. Each app connects separately to the same OsmiumVault account. When the browser opens, sign in and approve only the collections that app needs.
+Install from the public GitHub repository; no repository invitation is needed. Each app connects separately to the same OsmiumVault account. When the browser opens, sign in and approve only the collections that app needs.
 
 ## Claude
 

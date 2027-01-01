@@ -38,7 +38,7 @@ Both assistants use the same private backend. Each can access only the collectio
 
 ## Start here: connect an AI coding agent
 
-The private GitHub repository is [`jash2517/osmiumvault`](https://github.com/jash2517/osmiumvault). You need GitHub access to the repository, an OsmiumVault account, and a supported client that can install plugins and connect to remote MCP servers. Plugin release **1.1.1** uses the hosted endpoint `https://osmiumvault-api.onrender.com/mcp`.
+The source and plugin repository [`jash2517/osmiumvault`](https://github.com/jash2517/osmiumvault) is public, so no special GitHub access is needed to install it. Using the hosted vault still requires an OsmiumVault account and a supported client that can install plugins and connect to remote MCP servers. Plugin release **1.1.1** uses the hosted endpoint `https://osmiumvault-api.onrender.com/mcp`. Making the source public does not make users' vaults or memories public.
 
 ### Claude Code
 
@@ -317,4 +317,4 @@ Use `/health` for process health and `/ready` for database readiness. The API ca
 | `docs/plugins.md` | Client installation, local MCP, and OAuth handoff guide. |
 | `docs/production.md` | Hosted environment and deployment walkthrough. |
 
-The GitHub repository is private, so plugin marketplace installation is limited to users with repository access. OAuth is the supported user-facing connection flow; direct scoped credentials remain available as an advanced integration path.
+The GitHub repository is public, so users can install the plugins without repository invitations. OAuth is the supported user-facing connection flow; direct scoped credentials remain available as an advanced integration path.

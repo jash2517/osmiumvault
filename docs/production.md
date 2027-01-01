@@ -1,12 +1,12 @@
 # OsmiumVault production walkthrough
 
-Use one private GitHub repository, a Render Web Service for the Node API, MCP and embedded worker, a Render Static Site for the Next.js export, and Supabase for Auth and PostgreSQL. No plugin publication is needed. The landing sandbox remains simulated. The signed-in /vault uses real records.
+Use the public GitHub repository, a Render Web Service for the Node API, MCP and embedded worker, a Render Static Site for the Next.js export, and Supabase for Auth and PostgreSQL. No plugin publication is needed. The landing sandbox remains simulated. The signed-in /vault uses real records.
 
 ## 1. Prepare the repository on Windows
 
 Open PowerShell in the project root. Use Node 24 and confirm both package-lock.json files are present. The project currently runs on Node 24.21.0. Keep the same supported Node major on both services. See [Render Node versions](https://render.com/docs/node-version).
 
-Use the single private repository jash2517/osmiumvault. Run these commands only once if you do not already have a repository.
+Use the single public repository jash2517/osmiumvault. Run these commands only once if you do not already have a repository.
 
 ```powershell
 git init -b main
@@ -29,7 +29,7 @@ For public signup, start a dedicated production Supabase project to isolate test
 
 In Supabase open **Connect** and copy the PostgreSQL connection string for the selected project. Use Session pooler on port 5432 if the host needs IPv4. URL-encode special characters in the database password and use TLS with server certificate verification. Get the same project's URL and publishable key from the project settings. Keep credentials in service secrets. [Supabase connection options](https://supabase.com/docs/guides/database/connecting-to-postgres)
 
-Run migrations once before the API starts. The current local project already has migrations 001–006. For a fresh database use a private checkout with a backend .env pointing at that database and run:
+Run migrations once before the API starts. The current local project already has migrations 001–006. For a fresh database use a clean checkout with a backend .env pointing at that database and run:
 
 ```powershell
 npm ci
@@ -41,7 +41,7 @@ Check the target before executing migrations. They use osmiumvault and vault_mig
 
 ## 3. Create the backend
 
-Open the [Render dashboard](https://dashboard.render.com/), choose New → Web Service and connect the private repository. Pick a region near Supabase. Keep Root Directory blank.
+Open the [Render dashboard](https://dashboard.render.com/), choose New → Web Service and connect the public repository. Pick a region near Supabase. Keep Root Directory blank.
 
 | Field | Value |
 | --- | --- |

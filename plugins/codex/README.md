@@ -2,7 +2,7 @@
 
 Hosted MCP endpoint **https://osmiumvault-api.onrender.com/mcp**
 
-Install from the private GitHub repository with an account that has read access. Each app connects separately to the same OsmiumVault account. When the browser opens, sign in and approve only the collections that app needs.
+Install from the public GitHub repository; no repository invitation is needed. Each app connects separately to the same OsmiumVault account. When the browser opens, sign in and approve only the collections that app needs.
 
 ## Claude
 
