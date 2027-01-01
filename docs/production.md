@@ -1,6 +1,6 @@
 # OsmiumVault production walkthrough
 
-Use the public GitHub repository, a Render Web Service for the Node API, MCP and embedded worker, a Render Static Site for the Next.js export, and Supabase for Auth and PostgreSQL. No plugin publication is needed. The landing sandbox remains simulated. The signed-in /vault uses real records.
+Use the public GitHub repository, a Render Web Service for the Node API, MCP and embedded worker, a Render Static Site for the Next.js export, and Supabase for Auth and PostgreSQL. No separate plugin publication is needed. The landing sandbox remains simulated. The signed-in /vault uses real records.
 
 ## 1. Prepare the repository on Windows
 
@@ -99,15 +99,30 @@ The public variables are baked into the build. Redeploy after changing them. Pub
 
 ## 6. Connect tools
 
-The user-facing plugin flow uses OAuth. The legacy scoped-key API stays available for existing integrations and internal smoke tests. Do not distribute the keyless plugin release until hosted OAuth discovery and consent pass.
+The user-facing plugin flow uses OAuth, so users connect in their AI client and approve collections in the browser. Direct scoped credentials remain available for advanced integrations that do not support the OAuth plugin flow.
 
-For hosted OAuth connectors, follow the [OAuth setup in the README](../README.md) and [Supabase OAuth guide](https://supabase.com/docs/guides/auth/oauth-server/getting-started). Set the authorization path to /oauth/consent. Apply ops/supabase-oauth-hook.sql after reviewing any existing hook. Set the exact resource URL in osmiumvault.oauth_settings. Enable the access token hook. Enable dynamic client registration if testing clients that use it, or explicitly register the chosen client and its exact callback when required. Set MCP_PUBLIC_URL on the API and NEXT_PUBLIC_MCP_URL on the site to the identical HTTPS API/mcp URL. Redeploy both. Check API/.well-known/oauth-protected-resource/mcp for the Supabase issuer. Check Supabase /.well-known/oauth-authorization-server/auth/v1 for PKCE and registration metadata. Verify the unauthenticated MCP challenge advertises the protected resource document. In two installed clients, approve read/write and read-only grants on the same sandbox collection. Save from the writer, compare the memory ID in My Vault and the reader, confirm a forbidden write is rejected, then verify revocation.
+For hosted OAuth connectors, follow the [plugin connection guide](plugins.md) and [Supabase OAuth guide](https://supabase.com/docs/guides/auth/oauth-server/getting-started). Set the authorization path to /oauth/consent. Apply ops/supabase-oauth-hook.sql after reviewing any existing hook. Set the exact resource URL in osmiumvault.oauth_settings. Enable the access token hook. Enable dynamic client registration if testing clients that use it, or explicitly register the chosen client and its exact callback when required. Set MCP_PUBLIC_URL on the API and NEXT_PUBLIC_MCP_URL on the site to the identical HTTPS API/mcp URL. Redeploy both. Check API/.well-known/oauth-protected-resource/mcp for the Supabase issuer. Check Supabase /.well-known/oauth-authorization-server/auth/v1 for PKCE and registration metadata. Verify the unauthenticated MCP challenge advertises the protected resource document. In two installed clients, approve read/write and read-only grants on the same sandbox collection. Save from the writer, compare the memory ID in My Vault and the reader, confirm a forbidden write is rejected, then verify revocation.
 
 ## 7. Release checks and recovery
+
+The hosted API readiness endpoint is [https://osmiumvault-api.onrender.com/ready](https://osmiumvault-api.onrender.com/ready). It should return `{"status":"ready"}` after the database connection and migrations are available. The process health endpoint is `/health`; readiness is the stronger check for database-backed requests.
 
 - Confirm email registration, confirmation link, password login, Google login and logout. Verify unrelated account B cannot see A's unique marker.
 - In a disposable account, save via MCP, recall from the reader, confirm the ID in the feed and audit, and verify private collection denial. Check mobile layout, timeline, graph, pin/archive/restore, export and undo.
 - For an automated smoke test, set LIVE_BASE_URL to the deployed API origin, LIVE_TEST_EMAIL and LIVE_TEST_PASSWORD to a confirmed disposable account in the local ignored .env. Run npm run verify:live. It writes temporary data, removes it and leaves audit history. Remove test credentials afterward. LIVE_LOCAL_BROWSER=1 is only for the local API and website.
 - Run npm run monitor with LIVE_BASE_URL and METRICS_TOKEN locally. Investigate failed jobs, including historical failures. Monitor uptime, error rate, backups and delivery failures. Verify rate limiting distinguishes clients at the proxy.
 - Record the deployed commit, database backup and matching encryption secret before releases. Roll back to a compatible application version on failure. Restore a backup to a separate database first if a migration needs recovery. Avoid destructive schema resets.
+
+## Local container quick start
+
+The root `compose.yaml` builds the backend, runs its migration service, then starts the API:
+
+```powershell
+docker compose config --quiet
+docker compose up --build -d
+npm.cmd run osmium -- status
+```
+
+Use `/health` for process health and `/ready` for database readiness. The API can expose authenticated `/metrics` when `METRICS_TOKEN` is configured. A healthy frontend does not establish that database, OAuth, or MCP connections are healthy.
+
 
