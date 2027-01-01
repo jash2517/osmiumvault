@@ -4,23 +4,31 @@
 
 ## Overview
 
-You shouldn't have to remember everything.
-
-OsmiumVault does.
-
+You shouldn't have to remember everything.<br>
+OsmiumVault does.<br>
 ↓ Build your second brain
 
-**[Open OsmiumVault](https://osmiumvault.onrender.com/)**
+[**Open OsmiumVault**](https://osmiumvault.onrender.com/)
 
 ## Preview
 
 <div align="center">
-  <img src="frontend/public/keyhole-constellation.png" alt="OsmiumVault keyhole constellation logo" width="160" />
+  <a href="https://github.com/jash2517/osmiumvault/raw/main/frontend/public/keyhole-constellation.png">
+    <img src="frontend/public/keyhole-constellation.png" alt="OsmiumVault keyhole constellation logo" width="160" />
+  </a>
+  <p>
+    <a href="https://osmiumvault.onrender.com/" target="_blank" rel="noopener noreferrer"><strong>🌐 View live deployment: https://osmiumvault.onrender.com/</strong></a>
+  </p>
 </div>
+
+> **Live deployment:** [https://osmiumvault.onrender.com/](https://osmiumvault.onrender.com/)
+> **Local development:** Start the API and website with the instructions in [docs/development.md](docs/development.md).
 
 ### Product demo video
 
 [▶ Watch the OsmiumVault hero demo (MP4)](https://github.com/jash2517/osmiumvault/blob/main/frontend/public/osmiumvault-hero-enhanced-1080p.mp4)
+
+> *See how a private memory layer connects AI assistants and keeps useful context available in My Vault.*
 
 ## Product flow
 
@@ -44,6 +52,14 @@ Both assistants use the same private backend. Each can access only the collectio
 ## Tech Stack
 
 Next.js and React · Node.js and TypeScript · MCP over Streamable HTTP · PostgreSQL and Supabase Auth · Render
+
+| Category | Technologies |
+|---|---|
+| **Framework & runtime** | Next.js, React, Node.js, Express |
+| **Language** | TypeScript, JavaScript |
+| **Database & identity** | PostgreSQL, Supabase Auth |
+| **AI connection** | Model Context Protocol (MCP), Streamable HTTP, OAuth |
+| **Hosting** | Render |
 
 ## Getting Started
 
@@ -91,6 +107,15 @@ The saved memory will also appear in My Vault. The supported plugin flow uses br
 - `plugins/` — Claude Code, Codex, and Antigravity plugin packages.
 - `docs/` — API, architecture, development, plugin, and production guides.
 
+```text
+osmiumvault/
+├── src/          # REST API, MCP server, auth, memories, and worker
+├── frontend/     # Landing page, sign-in, and My Vault
+├── plugins/      # AI client plugin packages
+├── migrations/   # PostgreSQL schema migrations
+└── docs/         # API and project guides
+```
+
 ## How It Works
 
 ```mermaid
@@ -103,15 +128,22 @@ flowchart TB
 
 Both My Vault and connected AI apps use the same backend and database. The backend checks account identity and collection permissions before allowing each read or write.
 
+1. Connect an AI app to the remote MCP server and sign in with browser OAuth.
+2. Approve the collections that app may access.
+3. The app reads or writes a memory through the OsmiumVault backend.
+4. The backend checks permissions and stores or retrieves the memory from PostgreSQL; My Vault shows the same account data.
+
 ## Future Improvements
 
-- Expand supported AI clients with tested install and browser-connect flows.
-- Add typed links and clearer relationship views to make the manual memory graph more useful.
-- Improve backup and restore with scheduled exports and a clearer import preview.
+- **Permissioned cross-user memory sharing:** Let people share selected memories or project collections with collaborators, with explicit read or write grants, revocation, and an audit trail for every shared access.
+- **Adaptive cross-agent context orchestration:** Build task-aware context packs for each connected assistant, respect collection permissions and model context budgets, and show users why each memory was included.
+- **Traceable memory provenance:** Connect memories to their source assistant, project, revisions, and related decisions so users can follow how shared knowledge changes over time.
 
 ## Author & License
 
 **Author:** [jash2517](https://github.com/jash2517)
+
+**Project:** OsmiumVault
 
 **License:** [MIT](LICENSE)
 
